@@ -17,3 +17,7 @@ PDFs never leave the browser. Rendering uses pdf.js, writing uses pdf-lib.
 
 ## Known limits
 Text doesn't reflow (each line is edited on its own). Embedded subset fonts only contain letters already used, so missing letters come from a matching standard font or a font you upload. No form-field or annotation editing, no encrypted PDFs, no OCR.
+
+## Design
+
+The interface follows the Core design system: its colour, spacing, radius and shadow tokens are copied into `src/app.html`, and the Geist and Geist Mono variable fonts in `src/fonts/` (SIL Open Font License, see `src/fonts/LICENSE.txt`) are inlined into `site/index.html` by `build.py`.
