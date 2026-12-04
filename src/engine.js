@@ -678,6 +678,95 @@ const PE = (function (P) {
     if (doc.flush) await doc.flush();
     return notes;
   }
+  /* ---------- paragraph layout (wrapping text boxes and reflow) ---------- */
+  async function fontSpec(doc, page, o, extras, el) {
+    // returns {measure(str), encode(str) -> ops string, fill}
+    const size = o.size;
+    if (o.font === 'original' && el) {
+      const p0 = el.pieces[0], fi = p0.fi, gf = guessFamily(el.fontBase);
+      const fb = await getStdFont(doc, stdName(gf.family, gf.bold, gf.italic));
+      let fbKey = null; const origName = escName(p0.st.font);
+      const wOf = (ch) => { if (fi.rev.has(ch)) { const code = fi.rev.get(ch); return glyphW(fi, code) * size; } if (ch === ' ') return 0.25 * size; try { return fb.widthOfTextAtSize(ch, size); } catch (e) { return 0.5 * size; } };
+      const missing = new Set();
+      return {
+        measure: (str) => { let w = 0; for (const ch of str) w += wOf(ch); return w; },
+        encode: (str) => {
+          let out = '', mode = '', buf = '';
+          const flush = () => {
+            if (!buf) return;
+            if (mode === 'o') out += `/${origName} ${f(size)} Tf ` + encodeOriginal(fi, buf).tj + ' ';
+            else { if (!fbKey) fbKey = addRes(doc, page, 'Font', 'PEF', fb.ref); let h; try { h = fb.encodeText(buf).toString(); } catch (e) { throw new Error('Some characters aren’t in the original font or a standard font. Pick an uploaded font for this text.'); } out += `/${fbKey} ${f(size)} Tf ${h} Tj `; }
+            buf = '';
+          };
+          for (const ch of str) { const m = fi.rev.has(ch) || (ch === ' ' && !fi.rev.has(' ')) ? 'o' : 'a'; if (m === 'a') missing.add(ch); if (m !== mode) { flush(); mode = m; } buf += ch; }
+          flush(); return out;
+        },
+        fill: p0.st.fill || '0 g', gs: p0.st.gs, missing,
+      };
+    }
+    let font = o.font && o.font.startsWith('custom:') ? extras.customFonts[o.font] : null;
+    if (!font) { const gf = el ? guessFamily(el.fontBase) : { family: 'Helvetica', bold: false, italic: false }; const fam = o.font && o.font !== 'original' ? o.font : gf.family; font = await getStdFont(doc, stdName(fam, o.bold ?? gf.bold, o.italic ?? gf.italic)); }
+    const key = addRes(doc, page, 'Font', 'PEF', font.ref);
+    return {
+      measure: (str) => { try { return font.widthOfTextAtSize(str, size); } catch (e) { throw new Error('This font can’t show some of those characters. Upload a .ttf/.otf font that covers them.'); } },
+      encode: (str) => { let h; try { h = font.encodeText(str).toString(); } catch (e) { throw new Error('This font can’t show some of those characters. Upload a .ttf/.otf font that covers them.'); } return `/${key} ${f(size)} Tf ${h} Tj`; },
+      fill: el ? el.pieces[0].st.fill || '0 g' : '0 g', gs: '', missing: new Set(),
+    };
+  }
+  function wrapLines(text, width, measure) {
+    const out = [];
+    for (const para of text.replace(/\r/g, '').split('\n')) {
+      if (!para.trim()) { out.push(''); continue; }
+      const words = para.split(/(\s+)/); let line = '';
+      for (const w of words) {
+        const cand = line + w;
+        if (!line || measure(cand.trimEnd()) <= width + 0.01) { line = cand; continue; }
+        out.push(line.trimEnd()); line = w.trimStart();
+        while (line && measure(line) > width && line.length > 1) { // break very long words
+          let k = line.length; while (k > 1 && measure(line.slice(0, k)) > width) k--; out.push(line.slice(0, k)); line = line.slice(k);
+        }
+      }
+      out.push(line.trimEnd());
+    }
+    return out;
+  }
+  function layoutContent(spec, lines, o) {
+    const c = Math.cos(o.angle || 0), s = Math.sin(o.angle || 0);
+    const fill = o.color ? rgbOp(o.color, 'rg') : spec.fill;
+    return lines.map((ln, i) => {
+      if (!ln) return '';
+      const w = spec.measure(ln); const dx = o.align === 'center' ? (o.width - w) / 2 : o.align === 'right' ? o.width - w : 0;
+      const x = o.x + dx * c + i * o.lineH * s, y = o.y + dx * s - i * o.lineH * c;
+      return `q BT ${spec.gs || ''} ${fill} ${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(x)} ${f(y)} Tm ${spec.encode(ln)} ET Q`;
+    }).filter(Boolean).join('\n');
+  }
+  /* Replace text lines with one wrapped paragraph, or add a new text box when ids is empty. */
+  async function paragraph(doc, an, ids, o, extras) {
+    const page = doc.getPage(an.pageIndex);
+    const els = ids.map((id) => an.elements[id]).filter((e) => e && e.kind === 'text');
+    let e0 = null, notes = [];
+    if (els.length) {
+      const a = els[0].angle, c = Math.cos(a), s = Math.sin(a);
+      const perp = (e) => -e.origin[0] * s + e.origin[1] * c, along = (e) => e.origin[0] * c + e.origin[1] * s;
+      els.sort((p, q) => perp(q) - perp(p) || along(p) - along(q)); e0 = els[0];
+      o.angle = a; o.x = Math.min(...els.map(along)) * c - perp(e0) * s; o.y = Math.min(...els.map(along)) * s + perp(e0) * c;
+      if (!o.width) o.width = Math.max(...els.map((e) => along(e) + e.width)) - Math.min(...els.map(along));
+      if (!o.size) o.size = e0.size;
+      if (!o.lineH) { const ys = [...new Set(els.map((e) => Math.round(perp(e) * 10) / 10))].sort((p, q) => q - p); const d = []; for (let k = 1; k < ys.length; k++) d.push(ys[k - 1] - ys[k]); d.sort((p, q) => p - q); o.lineH = d.length ? d[d.length >> 1] : o.size * 1.25; }
+    }
+    if (!o.lineH) o.lineH = o.size * 1.25;
+    const spec = await fontSpec(doc, page, o, extras, e0);
+    const lines = wrapLines(o.text, o.width, spec.measure);
+    const content = layoutContent(spec, lines, o);
+    if (spec.missing.size && e0) notes.push(`Kept the original font "${e0.fontBase}"; it has no ${[...spec.missing].slice(0, 6).map((ch) => '"' + ch + '"').join(', ')}, so ${spec.missing.size === 1 ? 'that letter uses' : 'those letters use'} a matching standard font.`);
+    const edits = [];
+    for (const e of els) { const r = await plan(doc, an, { type: 'delete', id: e.id }, extras); edits.push(...r.edits); }
+    commit(doc, page, an.src, edits, content);
+    if (doc.flush) await doc.flush();
+    const c = Math.cos(o.angle || 0);
+    return { notes, bbox: [o.x, o.y - (lines.length - 1) * o.lineH - o.size * 0.25, o.x + o.width * c, o.y + o.size * 0.8], lines: lines.length };
+  }
+
   /* Merge several copied snippets into one. */
   function mergeClips(clips) {
     const b = clips.reduce((a, c) => [Math.min(a[0], c.bbox[0]), Math.min(a[1], c.bbox[1]), Math.max(a[2], c.bbox[2]), Math.max(a[3], c.bbox[3])], [Infinity, Infinity, -Infinity, -Infinity]);
@@ -770,6 +859,6 @@ const PE = (function (P) {
     commit(doc, page, src, [], `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ`);
   }
 
-  return { copy, paste, analyze, apply, applyMany, mergeClips, group, tokenize, mul, ap, inv, guessFamily, stdName, toStr, toBytes, MARK };
+  return { paragraph, copy, paste, analyze, apply, applyMany, mergeClips, group, tokenize, mul, ap, inv, guessFamily, stdName, toStr, toBytes, MARK };
 })(typeof PDFLib !== 'undefined' ? PDFLib : require('pdf-lib'));
 if (typeof module !== 'undefined') module.exports = PE;
