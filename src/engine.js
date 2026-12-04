@@ -504,6 +504,13 @@ const PE = (function (P) {
   const elBody = (src, el) => (el.body != null ? el.body : src.slice(el.s, el.e));
   function wrapRange(src, el, pre, post) { return { s: el.s, e: el.e, text: (el.pre || '') + pre + elBody(src, el) + post + (el.post || '') }; }
 
+  const gsCache = new WeakMap();
+  function extGState(doc, o) {
+    let m = gsCache.get(doc); if (!m) { m = {}; gsCache.set(doc, m); }
+    const k = JSON.stringify(o);
+    if (!m[k]) { const d = { Type: 'ExtGState' }; for (const [key, v] of Object.entries(o)) d[key] = typeof v === 'string' ? N(v) : v; m[k] = doc.context.register(doc.context.obj(d)); }
+    return m[k];
+  }
   const fontCache = new WeakMap();
   async function getStdFont(doc, key) {
     let m = fontCache.get(doc); if (!m) { m = {}; fontCache.set(doc, m); }
@@ -639,6 +646,27 @@ const PE = (function (P) {
         break;
       }
       case 'flatten': flattenForm(doc, page, src, el, edits); break;
+      case 'ink': {
+        const pts = ed.points; if (!pts || pts.length < 2) break;
+        let d = `${f(pts[0][0])} ${f(pts[0][1])} m`;
+        if (pts.length === 2) d += ` ${f(pts[1][0])} ${f(pts[1][1])} l`;
+        else { // smooth through midpoints with quadratic curves written as cubics
+          for (let i = 1; i < pts.length - 1; i++) {
+            const [x0, y0] = i === 1 ? pts[0] : [(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2];
+            const [cx, cy] = pts[i]; const [x1, y1] = i === pts.length - 2 ? pts[i + 1] : [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+            d += ` ${f(x0 + 2 / 3 * (cx - x0))} ${f(y0 + 2 / 3 * (cy - y0))} ${f(x1 + 2 / 3 * (cx - x1))} ${f(y1 + 2 / 3 * (cy - y1))} ${f(x1)} ${f(y1)} c`;
+          }
+        }
+        let gs = '';
+        if (ed.opacity != null && ed.opacity < 1) gs = '/' + addRes(doc, page, 'ExtGState', 'PEGS', extGState(doc, { ca: ed.opacity, CA: ed.opacity })) + ' gs ';
+        append = `q ${gs}${rgbOp(ed.stroke, 'RG')} ${f(ed.lw)} w 1 J 1 j ${d} S Q`;
+        break;
+      }
+      case 'highlight': {
+        const gsName = addRes(doc, page, 'ExtGState', 'PEGS', extGState(doc, { BM: 'Multiply', ca: ed.opacity ?? 1, CA: 1 }));
+        append = `q /${gsName} gs ${rgbOp(ed.color, 'rg')} ` + ed.rects.map((r) => `${f(r[0])} ${f(r[1])} ${f(r[2] - r[0])} ${f(r[3] - r[1])} re f`).join(' ') + ' Q';
+        break;
+      }
     }
     commit(doc, page, src, edits, append);
     if (doc.flush) await doc.flush();

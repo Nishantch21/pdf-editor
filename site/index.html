@@ -52,6 +52,7 @@ main{display:grid;grid-template-columns:150px minmax(0,1fr) 300px;min-height:0;p
 .all.t-form{outline-color:color-mix(in srgb,#9333ea 60%,transparent)}
 .hd{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--acc);border-radius:2px;pointer-events:auto;margin:-6px 0 0 -6px}
 .tag{position:absolute;left:-2px;top:-24px;background:var(--acc);color:#fff;font-size:12px;font-weight:600;padding:2px 7px;border-radius:5px 5px 5px 0;white-space:nowrap}
+.inkpv{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .ghost{position:absolute;pointer-events:none;opacity:.85}
 .cover{position:absolute;background:rgba(255,255,255,.75);pointer-events:none}
 .draw{position:absolute;border:1.5px solid var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);pointer-events:none}
@@ -140,6 +141,9 @@ body.nodoc main{grid-template-columns:minmax(0,1fr)!important}
     <button class="btn icon needdoc tool" data-tool="rect" title="Rectangle (R)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
     <button class="btn icon needdoc tool" data-tool="ellipse" title="Ellipse (E)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
     <button class="btn icon needdoc tool" data-tool="line" title="Line (L)"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="draw" title="Draw freehand (D)"><svg viewBox="0 0 24 24"><path d="M3 21c3-1 4-4 7-7l7-7 3 3-7 7c-3 3-6 4-7 7"/><path d="M14 5l3 3"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="highlight" title="Highlight (H)"><svg viewBox="0 0 24 24"><path d="M4 20h7"/><path d="m9 15 9-9-3-3-9 9-1 4z"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="note" title="Sticky note (N)"><svg viewBox="0 0 24 24"><path d="M4 4h16v12h-6l-4 4v-4H4z"/></svg></button>
     <button class="btn icon needdoc tool" data-tool="whiteout" title="White-out area (W)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" stroke-dasharray="3 2"/><path d="M8 12h8"/></svg></button>
     <span class="sep"></span>
     <button class="btn needdoc menu-btn" id="bMPages">Pages <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
@@ -687,6 +691,13 @@ const PE = (function (P) {
   const elBody = (src, el) => (el.body != null ? el.body : src.slice(el.s, el.e));
   function wrapRange(src, el, pre, post) { return { s: el.s, e: el.e, text: (el.pre || '') + pre + elBody(src, el) + post + (el.post || '') }; }
 
+  const gsCache = new WeakMap();
+  function extGState(doc, o) {
+    let m = gsCache.get(doc); if (!m) { m = {}; gsCache.set(doc, m); }
+    const k = JSON.stringify(o);
+    if (!m[k]) { const d = { Type: 'ExtGState' }; for (const [key, v] of Object.entries(o)) d[key] = typeof v === 'string' ? N(v) : v; m[k] = doc.context.register(doc.context.obj(d)); }
+    return m[k];
+  }
   const fontCache = new WeakMap();
   async function getStdFont(doc, key) {
     let m = fontCache.get(doc); if (!m) { m = {}; fontCache.set(doc, m); }
@@ -822,6 +833,27 @@ const PE = (function (P) {
         break;
       }
       case 'flatten': flattenForm(doc, page, src, el, edits); break;
+      case 'ink': {
+        const pts = ed.points; if (!pts || pts.length < 2) break;
+        let d = `${f(pts[0][0])} ${f(pts[0][1])} m`;
+        if (pts.length === 2) d += ` ${f(pts[1][0])} ${f(pts[1][1])} l`;
+        else { // smooth through midpoints with quadratic curves written as cubics
+          for (let i = 1; i < pts.length - 1; i++) {
+            const [x0, y0] = i === 1 ? pts[0] : [(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2];
+            const [cx, cy] = pts[i]; const [x1, y1] = i === pts.length - 2 ? pts[i + 1] : [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+            d += ` ${f(x0 + 2 / 3 * (cx - x0))} ${f(y0 + 2 / 3 * (cy - y0))} ${f(x1 + 2 / 3 * (cx - x1))} ${f(y1 + 2 / 3 * (cy - y1))} ${f(x1)} ${f(y1)} c`;
+          }
+        }
+        let gs = '';
+        if (ed.opacity != null && ed.opacity < 1) gs = '/' + addRes(doc, page, 'ExtGState', 'PEGS', extGState(doc, { ca: ed.opacity, CA: ed.opacity })) + ' gs ';
+        append = `q ${gs}${rgbOp(ed.stroke, 'RG')} ${f(ed.lw)} w 1 J 1 j ${d} S Q`;
+        break;
+      }
+      case 'highlight': {
+        const gsName = addRes(doc, page, 'ExtGState', 'PEGS', extGState(doc, { BM: 'Multiply', ca: ed.opacity ?? 1, CA: 1 }));
+        append = `q /${gsName} gs ${rgbOp(ed.color, 'rg')} ` + ed.rects.map((r) => `${f(r[0])} ${f(r[1])} ${f(r[2] - r[0])} ${f(r[3] - r[1])} re f`).join(' ') + ' Q';
+        break;
+      }
     }
     commit(doc, page, src, edits, append);
     if (doc.flush) await doc.flush();
@@ -910,7 +942,7 @@ const $ = (s) => document.querySelector(s);
 const WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { bytes: null, lib: null, js: null, name: 'document.pdf', zoom: 1, fit: true, pages: [], sel: null, tool: 'select', cur: 0,
-  layers: { text: true, image: true, shape: true, form: true }, outline: false, undo: [], redo: [], fonts: [], fontCache: new WeakMap(), busy: false, note: '' };
+  layers: { text: true, image: true, shape: true, form: true, note: true }, outline: false, undo: [], redo: [], fonts: [], fontCache: new WeakMap(), busy: false, note: '' };
 let dl = null;
 
 function toast(msg, ms = 4200) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), ms); }
@@ -1017,13 +1049,13 @@ $('#viewer').addEventListener('scroll', () => {
 }, { passive: true });
 
 /* ---------- geometry ---------- */
-function an(P) { if (!P.an) { try { P.an = PE.analyze(S.lib, P.i); } catch (e) { console.error(e); P.an = { elements: [], src: '' }; toast('Could not read the content of page ' + (P.i + 1) + ': ' + e.message); } } return P.an; }
+function an(P) { if (!P.an) { try { P.an = PE.analyze(S.lib, P.i); addNotes(P); } catch (e) { console.error(e); P.an = { elements: [], src: '' }; toast('Could not read the content of page ' + (P.i + 1) + ': ' + e.message); } } return P.an; }
 function viewRect(P, quad) { const pts = quad.map(([x, y]) => P.vp.convertToViewportPoint(x, y)); const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
 function local(P, ev) { const r = P.div.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
 function toPdf(P, x, y) { return P.vp.convertToPdfPoint(x, y); }
 function hit(P, x, y) {
   const [px, py] = toPdf(P, x, y); const tol = 3 / S.zoom;
-  const W = { text: 0.4, image: 1, form: 1.3, shape: 1.1 };
+  const W = { note: 0.1, text: 0.4, image: 1, form: 1.3, shape: 1.1 };
   let best = null, bs = Infinity;
   for (const e of an(P).elements) {
     if (!S.layers[e.kind]) continue;
@@ -1034,7 +1066,7 @@ function hit(P, x, y) {
   return best;
 }
 const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-const KIND = { text: 'Text', image: 'Image', shape: 'Shape', form: 'Group' };
+const KIND = { text: 'Text', image: 'Image', shape: 'Shape', form: 'Group', note: 'Note' };
 function place(el, r) { Object.assign(el.style, { left: r[0] + 'px', top: r[1] + 'px', width: Math.max(2, r[2] - r[0]) + 'px', height: Math.max(2, r[3] - r[1]) + 'px' }); }
 function drawOverlay(P, hov) {
   const ov = P.ov; ov.innerHTML = '';
@@ -1047,7 +1079,7 @@ function drawOverlay(P, hov) {
     const lbl = e.kind === 'text' ? `Text · ${e.fontBase} ${+e.size.toFixed(1)}pt` : e.kind === 'image' ? `Image${e.w ? ` · ${e.w}×${e.h}px` : ''}` : KIND[e.kind];
     d.innerHTML = `<span class="tag">${esc(lbl)}</span>`;
     ov.appendChild(d);
-    if (e.kind !== 'text') for (const [k, hx, hy] of [['nw', 0, 0], ['ne', 1, 0], ['sw', 0, 1], ['se', 1, 1]]) {
+    if (e.kind !== 'text' && e.kind !== 'note') for (const [k, hx, hy] of [['nw', 0, 0], ['ne', 1, 0], ['sw', 0, 1], ['se', 1, 1]]) {
       const h = document.createElement('div'); h.className = 'hd'; h.dataset.h = k; h.style.left = (r[0] + hx * (r[2] - r[0])) + 'px'; h.style.top = (r[1] + hy * (r[3] - r[1])) + 'px'; h.style.cursor = k === 'nw' || k === 'se' ? 'nwse-resize' : 'nesw-resize'; ov.appendChild(h);
     }
   }
@@ -1100,6 +1132,8 @@ async function customFont(key) {
   return m[key];
 }
 async function edit(P, ed, hint) {
+  const target = ed.id != null && an(P).elements[ed.id];
+  if (target && target.kind === 'note') return noteEdit(P, target, ed);
   await commit(P.i, async () => {
     const extras = { customFonts: {} };
     if (ed.font && ed.font.startsWith('custom:')) extras.customFonts[ed.font] = await customFont(ed.font);
@@ -1112,7 +1146,7 @@ function deleteSel() { if (!S.sel) return; const P = S.pages[S.sel.p]; edit(P, {
 
 /* ---------- copy / cut / paste / duplicate ---------- */
 function snap() { const P = S.pages[S.sel.p]; return { ...PE.copy(S.lib, an(P), S.sel.id), page: P.i, n: {} }; }
-function copySel() { if (!S.sel) return null; S.clip = snap(); renderProps(); toast(`Copied ${KIND[S.clip.kind].toLowerCase()}. Paste with Ctrl+V on any page.`, 2500); return S.clip; }
+function copySel() { if (!S.sel) return null; if (an(S.pages[S.sel.p]).elements[S.sel.id].kind === 'note') { toast('Notes can’t be copied yet.'); return null; } S.clip = snap(); renderProps(); toast(`Copied ${KIND[S.clip.kind].toLowerCase()}. Paste with Ctrl+V on any page.`, 2500); return S.clip; }
 function cutSel() { if (!copySel()) return; deleteSel(); }
 async function pasteClip(c, ti) {
   if (!c || S.busy) return;
@@ -1122,7 +1156,7 @@ async function pasteClip(c, ti) {
   const b = c.bbox, hint = { kind: c.kind, bbox: [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy] };
   await commit(ti, async () => { PE.paste(S.lib, ti, c, dx, dy); }, hint);
 }
-function duplicateSel() { if (!S.sel) return; const c = snap(); pasteClip(c, c.page); }
+function duplicateSel() { if (!S.sel || an(S.pages[S.sel.p]).elements[S.sel.id].kind === 'note') return; const c = snap(); pasteClip(c, c.page); }
 function visibleCenter(P) {
   const v = $('#viewer'); const r = P.div.getBoundingClientRect(), vr = v.getBoundingClientRect();
   const cy = Math.min(Math.max((vr.top + vr.height / 2) - r.top, 40), P.vp.height - 40);
@@ -1172,7 +1206,13 @@ function bindPage(P) {
     const [x, y] = local(P, ev);
     S.cur = P.i; markThumb();
     if (S.tool === 'text') return;
-    if (['rect', 'ellipse', 'line', 'whiteout', 'crop'].includes(S.tool)) {
+    if (S.tool === 'note') { ev.preventDefault(); return addNote(P, x, y); }
+    if (S.tool === 'draw') {
+      ev.preventDefault(); P.div.setPointerCapture(ev.pointerId);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'inkpv'); svg.innerHTML = `<polyline fill="none" stroke="${DEF.ink.color}" stroke-width="${DEF.ink.lw * S.zoom}" stroke-linecap="round" stroke-linejoin="round" opacity="${DEF.ink.op / 100}" points="${x},${y}"/>`;
+      P.ov.appendChild(svg); drag = { mode: 'ink', pts: [[x, y]], svg }; return;
+    }
+    if (['rect', 'ellipse', 'line', 'whiteout', 'crop', 'highlight'].includes(S.tool)) {
       ev.preventDefault(); P.div.setPointerCapture(ev.pointerId);
       const d = document.createElement('div'); d.className = 'draw'; if (S.tool === 'ellipse') d.style.borderRadius = '50%'; P.ov.appendChild(d);
       drag = { mode: 'draw', x0: x, y0: y, x, y, d }; return;
@@ -1201,6 +1241,7 @@ function bindPage(P) {
 }
 function dragMove(P, d, ev) {
   const [x, y] = local(P, ev); d.x = x; d.y = y;
+  if (d.mode === 'ink') { const l = d.pts[d.pts.length - 1]; if (Math.hypot(x - l[0], y - l[1]) >= 1.5) { d.pts.push([x, y]); d.svg.firstChild.setAttribute('points', d.pts.map((q) => q.join(',')).join(' ')); } return; }
   if (d.mode === 'draw') { place(d.d, [Math.min(d.x0, x), Math.min(d.y0, y), Math.max(d.x0, x), Math.max(d.y0, y)]); if (S.tool === 'line') { d.d.style.border = '0'; d.d.style.background = 'none'; d.d.innerHTML = `<svg style="position:absolute;inset:0;overflow:visible" width="100%" height="100%"><line x1="${d.x0 < x ? 0 : '100%'}" y1="${d.y0 < y ? 0 : '100%'}" x2="${d.x0 < x ? '100%' : 0}" y2="${d.y0 < y ? '100%' : 0}" stroke="#1d2bd8" stroke-width="2"/></svg>`; } return; }
   if (d.mode === 'move') {
     const dx = x - d.x0, dy = y - d.y0;
@@ -1225,9 +1266,16 @@ function dragMove(P, d, ev) {
   }
 }
 function dragEnd(P, d) {
+  if (d.mode === 'ink') {
+    if (d.pts.length < 2) d.pts.push([d.pts[0][0] + 0.5, d.pts[0][1] + 0.5]);
+    const pts = simplify(d.pts, 0.8).map(([vx, vy]) => toPdf(P, vx, vy));
+    edit(P, { type: 'ink', points: pts, stroke: DEF.ink.color, lw: DEF.ink.lw, opacity: DEF.ink.op / 100 }).then(() => d.svg.remove());
+    return;
+  }
   if (d.mode === 'draw') {
     d.d.remove();
     const tool = S.tool; let r = [Math.min(d.x0, d.x), Math.min(d.y0, d.y), Math.max(d.x0, d.x), Math.max(d.y0, d.y)];
+    if (tool === 'highlight') { highlightArea(P, r); return; }
     if (r[2] - r[0] < 4 && r[3] - r[1] < 4) { if (tool === 'line') return; r = [d.x0 - 50, d.y0 - 30, d.x0 + 50, d.y0 + 30]; }
     const a = toPdf(P, r[0], r[1]), b = toPdf(P, r[2], r[3]);
     const rect = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
@@ -1289,7 +1337,7 @@ function newTextEditor(P, x, y) {
 }
 
 /* ---------- properties panel ---------- */
-const DEF = { text: { font: 'Helvetica', size: 14, color: '#101418', bold: false, italic: false }, shape: { fill: '#ffd84a', stroke: '#101418', lw: 1.5 } };
+const DEF = { text: { font: 'Helvetica', size: 14, color: '#101418', bold: false, italic: false }, shape: { fill: '#ffd84a', stroke: '#101418', lw: 1.5 }, ink: { color: '#d32f2f', lw: 2, op: 100 }, hl: { color: '#ffe14d' }, note: { color: '#ffd84a' } };
 function textStyle() { return DEF.text; }
 function shapeStyle() { return DEF.shape; }
 function fontOptions(sel, original) {
@@ -1301,7 +1349,7 @@ function fontOptions(sel, original) {
   return o.join('');
 }
 function layerChips() {
-  const L = [['text', 'Text', '#1d2bd8'], ['image', 'Images', '#0a8a5a'], ['shape', 'Shapes', '#c2410c'], ['form', 'Groups', '#9333ea']];
+  const L = [['text', 'Text', '#1d2bd8'], ['image', 'Images', '#0a8a5a'], ['shape', 'Shapes', '#c2410c'], ['form', 'Groups', '#9333ea'], ['note', 'Notes', '#e0a800']];
   return `<div class="fld"><span>Clickable on the page</span></div><div class="chips">${L.map(([k, n, c]) => `<button class="chip${S.layers[k] ? ' on' : ''}" data-layer="${k}"><i style="background:${c}"></i>${n}</button>`).join('')}<button class="chip${S.outline ? ' on' : ''}" data-outline>Outline all</button></div>`;
 }
 function renderProps() {
@@ -1318,9 +1366,16 @@ function renderProps() {
       ${layerChips()}
       <div class="fld"><span>New text style</span></div>
       <div class="row"><label class="fld"><span>Font</span><select id="dFont">${fontOptions(DEF.text.font)}</select></label><label class="fld" style="max-width:84px"><span>Size</span><input id="dSize" type="number" min="4" max="200" value="${DEF.text.size}"></label><label class="fld" style="max-width:70px"><span>Colour</span><input id="dCol" type="color" value="${DEF.text.color}"></label></div>
+      <div class="fld"><span>Pen and highlighter</span></div>
+      <div class="row"><label class="fld" style="max-width:70px"><span>Pen</span><input id="dInk" type="color" value="${DEF.ink.color}"></label><label class="fld"><span>Width</span><input id="dInkW" type="number" min="0.5" max="40" step="0.5" value="${DEF.ink.lw}"></label><label class="fld"><span>Opacity %</span><input id="dInkO" type="number" min="5" max="100" value="${DEF.ink.op}"></label><label class="fld" style="max-width:86px"><span>Highlight</span><input id="dHl" type="color" value="${DEF.hl.color}"></label></div>
       <div class="fld"><span>New shape style</span></div>
       <div class="row"><label class="fld"><span>Fill</span><input id="dFill" type="color" value="${DEF.shape.fill}"></label><label class="fld"><span>Stroke</span><input id="dStroke" type="color" value="${DEF.shape.stroke}"></label><label class="fld"><span>Width</span><input id="dLw" type="number" min="0" max="40" step="0.5" value="${DEF.shape.lw}"></label></div>
       <div class="how"><b>How this edits</b><ul><li>Changes go into the page's own content, not a layer on top: deleted text is really gone, moved images keep their quality.</li><li>Retyped text keeps its original font when that font has the letters you typed. Embedded fonts often carry only the letters already used, so otherwise a close standard font is used and you'll see a note.</li><li>Text doesn't reflow: each line is edited on its own.</li><li>Ctrl/Cmd + C, X, V copy, cut and paste any element, also onto other pages. Ctrl/Cmd + D duplicates. Pasting an image or text copied from elsewhere adds it to the page.</li><li>Groups bundle content; unpack one to edit what's inside.</li></ul></div>`;
+  } else if (e.kind === 'note') {
+    h = `<h2>Note</h2><p class="sub">A comment on the page. It shows as a note icon in PDF readers and doesn't print by default.</p>${note}
+      <label class="fld"><span>Text</span><textarea id="nText" placeholder="Write your note">${esc(e.text)}</textarea></label>
+      <div class="row"><label class="fld" style="max-width:90px"><span>Colour</span><input id="nCol" type="color" value="${e.color}"></label></div>
+      <div class="acts2"><button class="btn pri" id="nSave">Save note</button><button class="btn danger" id="pDel">Delete</button></div>${layerChips()}`;
   } else if (e.kind === 'text') {
     const subset = /^[A-Z]{6}\+/.test(e.fi.base);
     h = `<h2>Text</h2><p class="sub">${esc(e.fontBase)} · ${+e.size.toFixed(1)}pt${subset ? ' · embedded subset' : ''}</p>${note}
@@ -1357,6 +1412,11 @@ function renderProps() {
   on('dStroke', 'input', (ev) => (DEF.shape.stroke = ev.target.value));
   on('dLw', 'change', (ev) => (DEF.shape.lw = +ev.target.value));
   on('pDel', 'click', deleteSel);
+  on('dInk', 'input', (ev) => (DEF.ink.color = ev.target.value));
+  on('dInkW', 'change', (ev) => (DEF.ink.lw = +ev.target.value || 2));
+  on('dInkO', 'change', (ev) => (DEF.ink.op = Math.min(100, Math.max(5, +ev.target.value || 100))));
+  on('dHl', 'input', (ev) => (DEF.hl.color = ev.target.value));
+  on('nSave', 'click', () => edit(P, { type: 'note', id: e.id, text: box.querySelector('#nText').value, color: box.querySelector('#nCol').value }, { kind: 'note', bbox: e.bbox }));
   on('pPaste', 'click', () => pasteClip(S.clip));
   box.querySelectorAll('[data-clip]').forEach((b) => (b.onclick = () => ({ copy: copySel, cut: cutSel, dup: duplicateSel }[b.dataset.clip]())));
   on('pRep', 'click', () => pickImage('replace'));
@@ -1445,7 +1505,7 @@ function setTool(t) {
   if (t === 'image') { pickImage('add'); return; }
   S.tool = t; document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   if (t !== 'select') select(S.sel ? S.pages[S.sel.p] : null, null); else renderProps();
-  S.pages.forEach((P) => (P.div.style.cursor = t === 'select' ? 'default' : t === 'text' ? 'text' : 'crosshair'));
+  S.pages.forEach((P) => (P.div.style.cursor = t === 'select' ? 'default' : t === 'text' ? 'text' : t === 'note' ? 'copy' : 'crosshair'));
 }
 document.querySelectorAll('.tool').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 function showStart(on) { $('#start').hidden = !on; document.body.classList.toggle('nodoc', on); }
@@ -1490,7 +1550,7 @@ window.addEventListener('keydown', (ev) => {
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel) { ev.preventDefault(); deleteSel(); return; }
   if (ev.key === 'Escape') { setTool('select'); if (S.sel) select(S.pages[S.sel.p], null); return; }
   if (ev.key === 'Enter' && S.sel) { const P = S.pages[S.sel.p], e = an(P).elements[S.sel.id]; if (e.kind === 'text') { ev.preventDefault(); textEditor(P, e); } return; }
-  const k = { v: 'select', t: 'text', r: 'rect', e: 'ellipse', l: 'line', w: 'whiteout' }[ev.key.toLowerCase()];
+  const k = { v: 'select', t: 'text', r: 'rect', e: 'ellipse', l: 'line', w: 'whiteout', d: 'draw', h: 'highlight', n: 'note' }[ev.key.toLowerCase()];
   if (k) { setTool(k); return; }
   if (S.sel && ev.key.startsWith('Arrow')) {
     ev.preventDefault(); const st = ev.shiftKey ? 10 : 1;
@@ -1830,6 +1890,78 @@ $('#bMSave').onclick = (e) => openMenu(e.currentTarget, saveMenuItems());
     zoomAt(d / pinch.d, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch.d = d;
   }, { passive: false });
   v.addEventListener('touchend', () => { pinch = null; });
+}
+
+/* ---------- markup: highlight, notes ---------- */
+function simplify(pts, tol) { // Ramer-Douglas-Peucker in view pixels
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); let md = 0, mi = -1; const [ax, ay] = pts[a], [bx, by] = pts[b]; const L = Math.hypot(bx - ax, by - ay) || 1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((bx - ax) * (ay - pts[i][1]) - (ax - pts[i][0]) * (by - ay)) / L; if (d > md) { md = d; mi = i; } }
+    if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+function highlightArea(P, r) {
+  const a = toPdf(P, r[0], r[1]), b = toPdf(P, r[2], r[3]);
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  const click = r[2] - r[0] < 4 && r[3] - r[1] < 4;
+  const rects = [];
+  for (const e of an(P).elements) {
+    if (e.kind !== 'text') continue; const q = e.bbox;
+    const hitV = q[1] < y1 && q[3] > y0, hitH = q[0] < x1 && q[2] > x0;
+    if (!hitV || !hitH) continue;
+    const full = click || (q[3] <= y1 + 1 && q[1] >= y0 - 1 && (y1 - y0) > (q[3] - q[1]) * 1.6);
+    rects.push([full ? q[0] : Math.max(q[0], x0), q[1], full ? q[2] : Math.min(q[2], x1), q[3]]);
+  }
+  if (!rects.length) { if (click) return; rects.push([x0, y0, x1, y1]); }
+  edit(P, { type: 'highlight', rects, color: DEF.hl.color, opacity: 1 });
+}
+function addNotes(P) {
+  const { PDFName: Nm, PDFArray: Arr, PDFDict: Dict } = PDFLib; const ctx = S.lib.context;
+  const annots = ctx.lookup(S.lib.getPage(P.i).node.get(Nm.of('Annots')));
+  if (!(annots instanceof Arr)) return;
+  annots.asArray().forEach((ref, k) => {
+    const d = ctx.lookup(ref); if (!(d instanceof Dict)) return;
+    const sub = d.get(Nm.of('Subtype')); if (!sub || sub.decodeText() !== 'Text') return;
+    const R0 = ctx.lookup(d.get(Nm.of('Rect'))); if (!(R0 instanceof Arr)) return;
+    const r = R0.asArray().map((x) => ctx.lookup(x).asNumber()); const bb = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])];
+    const c = ctx.lookup(d.get(Nm.of('C'))); const cv = c instanceof Arr ? c.asArray().map((x) => ctx.lookup(x).asNumber()) : [1, 0.85, 0.29];
+    const hex = '#' + (cv.length === 3 ? cv : [1, 0.85, 0.29]).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+    const ct = ctx.lookup(d.get(Nm.of('Contents')));
+    const els = P.an.elements;
+    els.push({ kind: 'note', id: els.length, ref, dict: d, bbox: bb, quad: [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]], text: ct && ct.decodeText ? ct.decodeText() : '', color: hex });
+  });
+}
+function noteAppearance(hex) {
+  const v = [1, 3, 5].map((k) => (parseInt(hex.substr(k, 2), 16) / 255).toFixed(3)).join(' ');
+  const body = `${v} rg 0.25 0.22 0.1 RG 1 w 1 5 18 14 re B 5 5 m 5 1 l 10 5 l f 0.25 0.22 0.1 RG 4 15 m 16 15 l 4 11.5 m 16 11.5 l 4 8 m 12 8 l S`;
+  return S.lib.context.register(S.lib.context.stream(body, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 20, 20] }));
+}
+async function addNote(P, x, y) {
+  const [px, py] = toPdf(P, x, y); const hex = DEF.note.color;
+  const v = [1, 3, 5].map((k) => parseInt(hex.substr(k, 2), 16) / 255);
+  setTool('select');
+  await commit(P.i, async () => {
+    const ctx = S.lib.context;
+    const d = ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [px - 10, py - 10, px + 10, py + 10], Contents: PDFLib.PDFHexString.fromText(''), Name: 'Comment', C: v, T: PDFLib.PDFHexString.fromText('Note'), F: 28, Open: false, M: PDFLib.PDFString.fromDate(new Date()) });
+    d.set(PDFLib.PDFName.of('AP'), ctx.obj({ N: noteAppearance(hex) }));
+    S.lib.getPage(P.i).node.addAnnot(ctx.register(d));
+  }, { kind: 'note', bbox: [px - 10, py - 10, px + 10, py + 10] });
+  setTimeout(() => { const t = $('#nText'); t && t.focus(); }, 50);
+}
+async function noteEdit(P, el, ed) {
+  const { PDFName: Nm, PDFArray: Arr, PDFNumber: Num } = PDFLib; const ctx = S.lib.context;
+  const hint = { kind: 'note', bbox: el.bbox };
+  await commit(P.i, async () => {
+    const d = el.dict;
+    if (ed.type === 'delete') { const a = ctx.lookup(S.lib.getPage(P.i).node.get(Nm.of('Annots'))); const k = a.asArray().indexOf(el.ref); if (k >= 0) a.remove(k); hint.kind = 'none'; return; }
+    if (ed.type === 'note') { d.set(Nm.of('Contents'), PDFLib.PDFHexString.fromText(ed.text)); d.set(Nm.of('C'), ctx.obj([1, 3, 5].map((k) => parseInt(ed.color.substr(k, 2), 16) / 255))); d.set(Nm.of('AP'), ctx.obj({ N: noteAppearance(ed.color) })); d.set(Nm.of('M'), PDFLib.PDFString.fromDate(new Date())); return; }
+    if (ed.type === 'transform') { const b = el.bbox; const p0 = PE.ap(ed.T, b[0], b[1]); const w = b[2] - b[0], h = b[3] - b[1]; d.set(Nm.of('Rect'), ctx.obj([p0[0], p0[1], p0[0] + w, p0[1] + h])); hint.bbox = [p0[0], p0[1], p0[0] + w, p0[1] + h]; return; }
+    throw new Error('That isn’t available for notes.');
+  }, hint);
 }
 
 /* ---------- boot ---------- */
