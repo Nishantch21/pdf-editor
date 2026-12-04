@@ -1,0 +1,256 @@
+<title>PDF editor: edit every part of any PDF</title>
+<meta name="description" content="Edit text, images, forms and pages in any PDF, right in your browser. OCR, Word export and passwords included. ₹30 for 15 days. Your files never leave your device.">
+<link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Geist";src:url(/fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(/fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{color-scheme:light;
+  --bg:#fafafa;--surface:#ffffff;--surface-sunken:#f4f4f5;--border:#e4e4e7;--border-strong:#8a8a93;--text:#09090b;--text-muted:#52525b;--text-subtle:#6b6b74;
+  --primary:#18181b;--primary-hover:#3f3f46;--on-primary:#fafafa;--accent:#2b50e3;--accent-soft:#eef1ff;--on-accent:#ffffff;
+  --success:#157f3c;--success-soft:#effcf3;--warning:#a8530a;--warning-soft:#fff8eb;--scrim:rgba(9,9,11,.48);
+  --shadow-sm:0 1px 3px 0 rgba(9,9,11,.08),0 1px 2px -1px rgba(9,9,11,.06);--shadow-md:0 8px 24px -6px rgba(9,9,11,.12),0 2px 6px -2px rgba(9,9,11,.06);--shadow-lg:0 24px 48px -12px rgba(9,9,11,.18);
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;
+  --radius-xs:4px;--radius-sm:6px;--radius-md:8px;--radius-lg:12px;--radius-xl:16px;--radius-full:9999px;--control-sm:32px;--control-md:40px;--control-lg:48px;
+  --font-sans:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;--hdr:64px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+  --bg:#09090b;--surface:#131316;--surface-sunken:#1c1c20;--border:#27272a;--border-strong:#6e6e78;--text:#fafafa;--text-muted:#a1a1aa;--text-subtle:#8b8b95;
+  --primary:#fafafa;--primary-hover:#d4d4d8;--on-primary:#09090b;--accent:#8197ff;--accent-soft:#171c3a;--on-accent:#09090b;
+  --success:#4ade80;--success-soft:#0c2616;--warning:#fbbf24;--warning-soft:#2a1d06;--scrim:rgba(0,0,0,.64);
+  --shadow-sm:0 1px 3px 0 rgba(0,0,0,.5);--shadow-md:0 8px 24px -6px rgba(0,0,0,.6);--shadow-lg:0 24px 48px -12px rgba(0,0,0,.7)}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#09090b;--surface:#131316;--surface-sunken:#1c1c20;--border:#27272a;--border-strong:#6e6e78;--text:#fafafa;--text-muted:#a1a1aa;--text-subtle:#8b8b95;--primary:#fafafa;--primary-hover:#d4d4d8;--on-primary:#09090b;--accent:#8197ff;--accent-soft:#171c3a;--on-accent:#09090b;--success:#4ade80;--success-soft:#0c2616;--scrim:rgba(0,0,0,.64)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:400 15px/24px var(--font-sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);height:var(--control-md);padding:0 var(--space-4);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:500 14px/20px var(--font-sans);letter-spacing:-.005em;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+.btn:hover{background:var(--surface-sunken)}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.btn.pri:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.btn.ghost{border-color:transparent;background:transparent}.btn.ghost:hover{background:var(--surface-sunken)}
+.btn.lg{height:var(--control-lg);padding:0 var(--space-6);font-size:15px}
+.btn svg,.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{position:fixed;inset:0 0 auto;height:var(--hdr);display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-8);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);z-index:10}
+.brand{font:600 18px/26px var(--font-sans);letter-spacing:-.01em;text-decoration:none;margin-right:auto;display:flex;align-items:center;gap:var(--space-2)}
+.brand i{width:24px;height:24px;border-radius:var(--radius-sm);background:var(--primary);display:grid;place-items:center}
+.brand i svg{width:14px;height:14px;stroke:var(--on-primary);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav.secs{display:flex;gap:var(--space-1);margin-right:var(--space-4)}
+nav.secs button{height:var(--control-sm);padding:0 var(--space-3);border:0;border-radius:var(--radius-sm);background:none;color:var(--text-muted);font:500 14px/20px var(--font-sans);cursor:pointer}
+nav.secs button:hover{color:var(--text);background:var(--surface-sunken)}nav.secs button[aria-current=true]{color:var(--text);background:var(--surface-sunken)}
+.track{position:fixed;inset:var(--hdr) 0 0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.track::-webkit-scrollbar{display:none}
+.panel{flex:0 0 100vw;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;overflow-x:hidden;display:flex;align-items:center;justify-content:center;padding:var(--space-8) var(--space-8) calc(var(--space-16) + var(--space-4))}
+.in{width:min(1120px,100%)}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 var(--space-3);border-radius:var(--radius-full);background:var(--accent-soft);color:var(--accent);font:500 12px/16px var(--font-sans);letter-spacing:.01em}
+.badge.ok{background:var(--success-soft);color:var(--success)}
+h1{font:600 48px/52px var(--font-sans);letter-spacing:-.035em;margin:var(--space-4) 0 var(--space-4)}
+h2{font:600 32px/40px var(--font-sans);letter-spacing:-.025em;margin:0 0 var(--space-2)}
+h3{font:600 15px/24px var(--font-sans);margin:0}
+.lede{font-size:17px;line-height:28px;color:var(--text-muted);max-width:520px;margin:0 0 var(--space-8)}
+.sub{color:var(--text-muted);margin:0 0 var(--space-8);max-width:640px}
+.row{display:flex;gap:var(--space-3);flex-wrap:wrap;align-items:center}
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:var(--space-12);align-items:center}
+.biryani{margin-top:var(--space-6);display:flex;align-items:center;gap:var(--space-3);color:var(--text-muted);font-size:14px;line-height:20px}
+.biryani b{color:var(--text);font-weight:600}
+/* product picture: a small editor mock */
+.mock{border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--surface);box-shadow:var(--shadow-lg);overflow:hidden}
+.mbar{display:flex;align-items:center;gap:var(--space-2);height:44px;padding:0 var(--space-3);border-bottom:1px solid var(--border)}
+.mbar span{width:28px;height:28px;border-radius:var(--radius-sm);display:grid;place-items:center;color:var(--text-muted)}.mbar span.on{background:var(--accent-soft);color:var(--accent)}
+.mbar .dl{margin-left:auto;width:auto;padding:0 var(--space-3);height:28px;background:var(--primary);color:var(--on-primary);font:500 12px/16px var(--font-sans);border-radius:var(--radius-sm);display:flex;align-items:center}
+.mdesk{background:#ececee;padding:var(--space-6);display:flex;justify-content:center}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mdesk{background:#0d0d10}}:root[data-theme=dark] .mdesk{background:#0d0d10}
+.mpage{width:min(300px,100%);aspect-ratio:1/1.3;background:#fff;color:#111;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.06);padding:26px 24px;position:relative;font-family:Helvetica,Arial,sans-serif}
+.mpage .t1{font-size:20px;font-weight:700;margin:0 0 6px}
+.mpage .t2{font-size:9px;color:#444;margin:0 0 3px}
+.mpage .sel{position:absolute;left:20px;top:22px;width:150px;height:32px;outline:2px solid #2b50e3;outline-offset:1px}
+.mpage .tag{position:absolute;left:18px;top:-2px;background:#2b50e3;color:#fff;font:500 9px/14px var(--font-sans);padding:1px 6px;border-radius:4px 4px 4px 0}
+.mpage .img{margin-top:18px;height:70px;border-radius:2px;background:linear-gradient(135deg,#c7d2fe,#93c5fd 50%,#a7f3d0)}
+.mpage .lines i{display:block;height:5px;background:#e4e4e7;border-radius:2px;margin-top:7px}
+.mpage .field{margin-top:14px;height:18px;border:1px solid #94a3b8;border-radius:2px;background:#eef1ff;font-size:9px;padding:2px 4px;color:#111}
+.mpage .hl{background:#fde68a;mix-blend-mode:multiply}
+/* features */
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-4)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-5)}
+.card .ic{width:20px;height:20px;color:var(--text);margin-bottom:var(--space-3)}
+.card p{margin:var(--space-1) 0 0;font-size:13px;line-height:20px;color:var(--text-muted)}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4);margin-bottom:var(--space-8)}
+.step{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);padding:var(--space-6)}
+.step .n{font:500 13px/20px var(--font-mono);color:var(--text-subtle)}
+.step h3{margin:var(--space-2) 0 var(--space-1)}.step p{margin:0;color:var(--text-muted);font-size:14px;line-height:22px}
+.privacy{display:flex;gap:var(--space-4);align-items:flex-start;padding:var(--space-5);border-radius:var(--radius-lg);background:var(--success-soft)}
+.privacy .ic{width:20px;height:20px;color:var(--success);margin-top:2px}
+.privacy p{margin:0;color:var(--text-muted);font-size:14px;line-height:22px}.privacy b{color:var(--text);font-weight:600}
+/* pricing */
+.price-wrap{display:grid;grid-template-columns:1fr 420px;gap:var(--space-12);align-items:center}
+.plan{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-xl);padding:var(--space-8);box-shadow:var(--shadow-sm)}
+.amt{display:flex;align-items:baseline;gap:var(--space-2);margin:var(--space-4) 0 var(--space-1)}.amt b{font:600 48px/52px var(--font-sans);letter-spacing:-.035em}.amt span{color:var(--text-muted)}
+.ticks{list-style:none;margin:var(--space-6) 0;padding:0;display:grid;gap:var(--space-3);font-size:14px;line-height:20px}
+.ticks li{display:flex;gap:var(--space-3);align-items:flex-start}.ticks .ic{color:var(--success);margin-top:2px}
+.plan .btn{width:100%}
+.fine{font-size:13px;line-height:20px;color:var(--text-muted);margin:var(--space-3) 0 0;text-align:center}
+.compare{display:grid;gap:var(--space-3);max-width:440px}
+.cmp{display:flex;justify-content:space-between;align-items:center;padding:var(--space-4) var(--space-5);border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface)}
+.cmp span{color:var(--text-muted);font-size:14px}.cmp b{font:500 15px/24px var(--font-mono)}
+.cmp.us{border-color:var(--primary)}.cmp.us span{color:var(--text)}
+/* faq */
+.faq{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--space-4) var(--space-8);margin-bottom:var(--space-8)}
+.faq h3{margin-bottom:var(--space-1)}.faq p{margin:0;color:var(--text-muted);font-size:14px;line-height:22px}
+.legal{display:flex;flex-wrap:wrap;gap:var(--space-4);font-size:13px;color:var(--text-muted);border-top:1px solid var(--border);padding-top:var(--space-4);margin-top:var(--space-8)}
+.legal a{color:var(--text-muted);text-decoration:none}.legal a:hover{color:var(--text);text-decoration:underline}
+/* bottom controls */
+.ctrl{position:fixed;left:50%;bottom:var(--space-5);transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-3);padding:var(--space-1);border:1px solid var(--border);border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-md);z-index:10}
+.ctrl button.arrow{width:var(--control-sm);height:var(--control-sm);border-radius:var(--radius-full);border:0;background:none;color:var(--text);display:grid;place-items:center;cursor:pointer}
+.ctrl button.arrow:hover{background:var(--surface-sunken)}.ctrl button.arrow:disabled{opacity:.35;cursor:not-allowed}
+.dots{display:flex;gap:6px}.dots button{width:8px;height:8px;border-radius:var(--radius-full);border:0;padding:0;background:var(--border-strong);opacity:.45;cursor:pointer;transition:width .15s ease,opacity .15s ease}
+.dots button[aria-current=true]{width:24px;opacity:1;background:var(--text)}
+.hint{position:fixed;right:var(--space-8);bottom:var(--space-6);font-size:12px;line-height:16px;color:var(--text-subtle);display:flex;gap:var(--space-2);align-items:center}
+kbd{font:500 11px/16px var(--font-mono);border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 5px;background:var(--surface)}
+/* policy dialog */
+#doc{position:fixed;inset:0;background:var(--scrim);display:grid;place-items:center;padding:var(--space-4);z-index:20}
+#doc[hidden]{display:none}
+#doc .sheet{width:min(640px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-xl);padding:var(--space-8);box-shadow:var(--shadow-lg)}
+#doc h2{font-size:24px;line-height:32px;letter-spacing:-.02em}
+#doc p,#doc li{color:var(--text-muted);font-size:14px;line-height:22px}
+#doc .close{float:right}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media (max-width:1024px){.grid{grid-template-columns:repeat(2,1fr)}.hero,.price-wrap{grid-template-columns:1fr;gap:var(--space-8)}.mock{display:none}nav.secs{display:none}.hint{display:none}}
+@media (max-width:640px){:root{--hdr:56px}header{padding:0 var(--space-4)}.panel{padding:var(--space-6) var(--space-4) calc(var(--space-16) + var(--space-6));align-items:flex-start}
+  h1{font-size:34px;line-height:40px;letter-spacing:-.03em}h2{font-size:26px;line-height:32px}.lede{font-size:15px;line-height:24px;margin-bottom:var(--space-6)}
+  .grid{grid-template-columns:1fr 1fr;gap:var(--space-2)}.card{padding:var(--space-3)}.card p{display:none}.steps,.faq{grid-template-columns:1fr}.plan{padding:var(--space-6)}.hdr-login{display:none}
+  .sub{margin-bottom:var(--space-5)}}
+</style>
+
+<header>
+  <a class="brand" href="/"><i><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="m9 15 2-2 4 4"/></svg></i>PDF editor</a>
+  <nav class="secs" aria-label="Sections"><button data-go="0">Home</button><button data-go="1">Features</button><button data-go="2">How it works</button><button data-go="3">Pricing</button><button data-go="4">Questions</button></nav>
+  <a class="btn ghost hdr-login" href="/app/?login=1">Log in</a>
+  <a class="btn pri" href="/app/">Open the editor</a>
+</header>
+
+<main class="track" id="track" tabindex="-1">
+  <section class="panel" aria-label="Home"><div class="in hero">
+    <div>
+      <span class="badge">Every feature included</span>
+      <h1>Edit every part of any PDF.</h1>
+      <p class="lede">Retype text, swap images, fill and build forms, read scans with OCR and export to Word. It all runs in your browser, so your files never leave your device.</p>
+      <div class="row"><a class="btn pri lg" href="/app/?signup=1">Start editing</a><button class="btn lg" data-go="1">See all features <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
+      <p class="biryani"><span class="badge ok">₹30 for 15 days</span><span>Less than a plate of <b>veg biryani</b>.</span></p>
+    </div>
+    <div class="mock" aria-hidden="true">
+      <div class="mbar"><span class="on"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3l13 8-6 1.5L9 19z"/></svg></span><span><svg class="ic" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></span><span><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg></span><span><svg class="ic" viewBox="0 0 24 24"><path d="m9 15 9-9-3-3-9 9-1 4z"/></svg></span><span class="dl">Download PDF</span></div>
+      <div class="mdesk"><div class="mpage"><div class="sel"><span class="tag">Text · Helvetica 20pt</span></div><p class="t1">Invoice #1042</p><p class="t2">Billed to: <span class="hl">Acme Ltd, 99 New Road</span></p><p class="t2">Total due: ₹4,250.00</p><div class="img"></div><div class="lines"><i style="width:92%"></i><i style="width:84%"></i><i style="width:60%"></i></div><div class="field">Signed by: A. Singh</div></div></div>
+    </div>
+  </div></section>
+
+  <section class="panel" aria-label="Features"><div class="in">
+    <h2>Everything is built in</h2><p class="sub">No add-ons and no upgrades. One pass unlocks every tool.</p>
+    <div class="grid">
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg><h3>Edit text</h3><p>Retype any line in its own font, change size and colour, reflow paragraphs, find and replace.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg><h3>Images and shapes</h3><p>Move, resize, replace or delete images. Draw and recolour shapes and lines.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="14" rx="1"/><path d="M9 21h10V8"/></svg><h3>Pages</h3><p>Merge, split, extract, crop, rotate and reorder. Add page numbers and watermarks. Compress.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4"/></svg><h3>Forms</h3><p>Fill any form, or add text fields, checkboxes, radio buttons and dropdowns.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><path d="m9 15 9-9-3-3-9 9-1 4z"/><path d="M4 20h7"/></svg><h3>Mark up</h3><p>Highlight, draw freehand, add sticky notes and white out anything.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg><h3>OCR for scans</h3><p>Turn scanned pages into real text you can retype, move and search.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><h3>Export</h3><p>Save as Word, or as PNG and JPEG images of each page.</p></div>
+      <div class="card"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><h3>Passwords</h3><p>Open protected PDFs and save copies with your own password.</p></div>
+    </div>
+  </div></section>
+
+  <section class="panel" aria-label="How it works"><div class="in">
+    <h2>Three steps, no installs</h2><p class="sub">Works in any modern browser on your laptop or phone.</p>
+    <div class="steps">
+      <div class="step"><span class="n">01</span><h3>Open a PDF</h3><p>Drop a file onto the page or pick one from your device. Nothing is uploaded.</p></div>
+      <div class="step"><span class="n">02</span><h3>Edit anything</h3><p>Click any text, image or shape to change it. Undo is always one key away.</p></div>
+      <div class="step"><span class="n">03</span><h3>Download</h3><p>Save the edited PDF, a Word file or images. Your history keeps track of recent files.</p></div>
+    </div>
+    <div class="privacy"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><p><b>Your files stay on your device.</b> Editing happens inside your browser. Your account only stores file names, page counts and dates, so your history works without your documents ever reaching our servers.</p></div>
+  </div></section>
+
+  <section class="panel" aria-label="Pricing"><div class="in price-wrap">
+    <div>
+      <h2>One small price. Every tool.</h2><p class="sub">Open and edit as much as you like for free. Buy a pass when you’re ready to download.</p>
+      <div class="compare">
+        <div class="cmp"><span>A plate of veg biryani</span><b>₹120+</b></div>
+        <div class="cmp"><span>A coffee at a café</span><b>₹150+</b></div>
+        <div class="cmp us"><span>15 days of PDF editor</span><b>₹30</b></div>
+      </div>
+    </div>
+    <div class="plan">
+      <span class="badge">15-day pass</span>
+      <div class="amt"><b>₹30</b><span>for 15 days</span></div>
+      <p class="sub" style="margin:0">Less than a plate of veg biryani.</p>
+      <ul class="ticks">
+        <li><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Every feature, unlimited downloads</li>
+        <li><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Pay once with UPI, card or net banking</li>
+        <li><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>No auto-renewal, no subscription to cancel</li>
+        <li><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Buy again any time to add 15 more days</li>
+      </ul>
+      <a class="btn pri lg" href="/app/?buy=1">Get 15 days for ₹30</a>
+      <p class="fine">Payments by Razorpay. Prices include taxes.</p>
+    </div>
+  </div></section>
+
+  <section class="panel" aria-label="Questions"><div class="in">
+    <h2>Questions</h2><p class="sub">Anything else? Write to us from the contact page.</p>
+    <div class="faq">
+      <div><h3>Do my files get uploaded?</h3><p>No. PDFs open and save inside your browser. We only keep a list of file names and dates for your history.</p></div>
+      <div><h3>Can I try it before paying?</h3><p>Yes. Open any PDF and use every tool. You only need a pass to download the result.</p></div>
+      <div><h3>What happens after 15 days?</h3><p>Nothing renews automatically. Your history stays, and you can buy another pass whenever you need one.</p></div>
+      <div><h3>Does it really edit the text, not just cover it?</h3><p>Yes. It changes the page’s own content, so deleted text is gone and retyped text uses the original font when it can.</p></div>
+    </div>
+    <div class="row"><a class="btn pri lg" href="/app/?signup=1">Create a free account</a><a class="btn lg" href="/app/">Open the editor</a></div>
+    <div class="legal"><span>© <span id="yr"></span> PDF editor</span><a href="#terms">Terms</a><a href="#privacy">Privacy</a><a href="#refunds">Refunds and cancellation</a><a href="#contact">Contact</a></div>
+  </div></section>
+</main>
+
+<div class="ctrl" role="group" aria-label="Move between sections">
+  <button class="arrow" id="prev" aria-label="Previous section"><svg class="ic" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+  <div class="dots" id="dots"></div>
+  <button class="arrow" id="next" aria-label="Next section"><svg class="ic" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+</div>
+<div class="hint">Scroll or press <kbd>→</kbd> to move sideways</div>
+<div id="doc" hidden><div class="sheet" role="dialog" aria-modal="true"><button class="btn ghost close" id="docX">Close</button><div id="docBody"></div></div></div>
+
+<script>
+(() => {
+  const CONTACT_EMAIL = 'support@example.com'; /* replace with your support email */
+  const BUSINESS = 'PDF editor'; /* replace with your registered business or legal name */
+  const track = document.getElementById('track'), panels = [...track.children], dots = document.getElementById('dots');
+  document.getElementById('yr').textContent = new Date().getFullYear();
+  panels.forEach((p, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', p.getAttribute('aria-label')); b.onclick = () => go(i); dots.appendChild(b); });
+  const cur = () => Math.round(track.scrollLeft / track.clientWidth);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function go(i) { i = Math.max(0, Math.min(panels.length - 1, i)); track.scrollTo({ left: i * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' }); }
+  function mark() { const i = cur(); [...dots.children].forEach((d, k) => d.setAttribute('aria-current', k === i)); document.querySelectorAll('nav.secs button').forEach((b) => b.setAttribute('aria-current', +b.dataset.go === i)); document.getElementById('prev').disabled = i === 0; document.getElementById('next').disabled = i === panels.length - 1; }
+  track.addEventListener('scroll', () => requestAnimationFrame(mark), { passive: true }); mark();
+  document.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(+b.dataset.go)));
+  document.getElementById('prev').onclick = () => go(cur() - 1); document.getElementById('next').onclick = () => go(cur() + 1);
+  let lock = 0, acc = 0;
+  track.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // trackpads already scroll sideways
+    const p = panels[cur()]; const canV = p.scrollHeight > p.clientHeight + 2;
+    if (canV && ((e.deltaY > 0 && p.scrollTop + p.clientHeight < p.scrollHeight - 2) || (e.deltaY < 0 && p.scrollTop > 2))) return; // let a tall panel finish scrolling first
+    e.preventDefault(); const now = Date.now(); if (now < lock) return;
+    acc += e.deltaY; if (Math.abs(acc) < 30) return;
+    go(cur() + (acc > 0 ? 1 : -1)); acc = 0; lock = now + 650;
+  }, { passive: false });
+  addEventListener('keydown', (e) => {
+    if (!document.getElementById('doc').hidden) { if (e.key === 'Escape') closeDoc(); return; }
+    if (['ArrowRight', 'PageDown', 'ArrowDown'].includes(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); go(cur() + 1); }
+    if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); go(cur() - 1); }
+    if (e.key === 'Home') go(0); if (e.key === 'End') go(panels.length - 1);
+  });
+  addEventListener('resize', () => { track.scrollLeft = cur() * track.clientWidth; });
+  const DOCS = {
+    terms: ['Terms of use', `<p>By using ${BUSINESS} you agree to these terms.</p><ul><li>The editor runs in your browser. You are responsible for the files you open and the changes you make, and for having the right to edit them.</li><li>A pass costs ₹30 and gives one account access to downloads and every feature for 15 days from purchase. Buying again extends the pass by 15 days.</li><li>Passes are for personal or business use by the account holder and may not be resold or shared.</li><li>We may update features and these terms. Material changes will be shown on this page.</li><li>The service is provided as is. To the extent the law allows, we are not liable for indirect losses or for files lost through browser or device issues. Keep a copy of important originals.</li><li>These terms are governed by the laws of India.</li></ul><p>Questions: ${CONTACT_EMAIL}</p>`],
+    privacy: ['Privacy policy', `<p>${BUSINESS} is built so your documents stay with you.</p><ul><li><b>Your files:</b> PDFs are opened, edited and saved inside your browser. They are not uploaded to our servers. If you choose to keep copies for quick reopening, they are stored only in your browser on that device.</li><li><b>Your account:</b> we store your email address, and for your history the names, page counts, sizes and dates of documents you open while logged in.</li><li><b>Payments:</b> handled by Razorpay. We receive the payment and order IDs and the amount, never your card or UPI details.</li><li><b>Services we use:</b> Supabase (accounts and history), Razorpay (payments), Netlify (hosting).</li><li><b>Your choices:</b> you can clear your history from the editor at any time, or ask us to delete your account by writing to ${CONTACT_EMAIL}.</li></ul>`],
+    refunds: ['Refunds and cancellation', `<ul><li>A pass is a one-time payment of ₹30 for 15 days. It does not renew, so there is nothing to cancel.</li><li>If you were charged but your pass didn’t appear, or you were charged twice, write to ${CONTACT_EMAIL} with your payment ID within 7 days and we will activate the pass or refund the payment in full.</li><li>If the editor doesn’t work for your file and you haven’t downloaded anything with the pass, you can ask for a refund within 48 hours of purchase.</li><li>Approved refunds go back to the original payment method within 5–7 working days.</li></ul>`],
+    contact: ['Contact', `<p>Email: <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a></p><p>We reply within 2 working days. For payment issues, include the payment ID from your Razorpay receipt.</p>`],
+  };
+  const docEl = document.getElementById('doc');
+  function openDoc(k) { const d = DOCS[k]; if (!d) return; document.getElementById('docBody').innerHTML = `<h2>${d[0]}</h2>${d[1]}`; docEl.hidden = false; document.getElementById('docX').focus(); }
+  function closeDoc() { docEl.hidden = true; if (location.hash) history.replaceState(null, '', location.pathname); }
+  document.getElementById('docX').onclick = closeDoc; docEl.onclick = (e) => { if (e.target === docEl) closeDoc(); };
+  addEventListener('hashchange', () => openDoc(location.hash.slice(1))); if (location.hash) openDoc(location.hash.slice(1));
+})();
+</script>
