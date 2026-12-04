@@ -1238,7 +1238,7 @@ function toolsMenuItems() {
   return [{ label: 'Find and replace…', hint: 'Ctrl+F', act: findDialog }, '-', { label: 'Watermark…', act: watermarkDialog }, { label: 'Page numbers…', act: pageNumbersDialog }, { label: 'Compress…', act: compressDialog }, '-', { label: 'Form fields list…', act: fieldsDialog }, { label: 'Flatten form fields', act: flattenForm }];
 }
 function saveMenuItems() {
-  return [{ label: 'Download PDF', act: () => $('#bSave').click() }, { label: 'Download with a password…', act: passwordDialog }, { label: 'Extract pages…', act: extractDialog }];
+  return [{ label: 'Download PDF', act: () => $('#bSave').click() }, { label: 'Download with a password…', act: passwordDialog }, { label: 'Extract pages…', act: extractDialog }, '-', { label: 'Export pages as images…', act: imagesDialog }, { label: 'Export to Word…', act: wordDialog }];
 }
 $('#bMPages').onclick = (e) => openMenu(e.currentTarget, pagesMenuItems());
 $('#bMTools').onclick = (e) => openMenu(e.currentTarget, toolsMenuItems());
@@ -1483,6 +1483,107 @@ async function noteEdit(P, el, ed) {
     if (ed.type === 'transform') { const b = el.bbox; const p0 = PE.ap(ed.T, b[0], b[1]); const w = b[2] - b[0], h = b[3] - b[1]; d.set(Nm.of('Rect'), ctx.obj([p0[0], p0[1], p0[0] + w, p0[1] + h])); hint.bbox = [p0[0], p0[1], p0[0] + w, p0[1] + h]; return; }
     throw new Error('That isn’t available for notes.');
   }, hint);
+}
+
+/* ---------- export: images and Word ---------- */
+async function renderToCanvas(i, scale) {
+  const pg = await S.js.getPage(i + 1); const vp = pg.getViewport({ scale });
+  const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  await pg.render({ canvasContext: x, viewport: vp }).promise;
+  return { c, w: vp.width / scale, h: vp.height / scale };
+}
+const canvasBytes = (c, mime, q) => new Promise((res) => c.toBlob(async (b) => res(new Uint8Array(await b.arrayBuffer())), mime, q));
+function imagesDialog() {
+  const n = S.pages.length;
+  modal({ title: 'Export pages as images', ok: 'Export', body: `${rangeField('r', 'Pages', n > 1 ? '1-' + n : '1')}
+    <div class="row"><label class="fld"><span>Format</span><select name="fmt"><option value="png">PNG (sharp, larger)</option><option value="jpeg">JPEG (smaller)</option></select></label>
+    <label class="fld"><span>Resolution</span><select name="dpi"><option value="72">72 dpi (screen)</option><option value="150" selected>150 dpi</option><option value="300">300 dpi (print)</option></select></label></div>
+    <p class="sub">One page downloads as a single image; several pages download as a zip.</p>`,
+    onOk: async (f) => {
+      const idx = parseRange(val(f, 'r'), n); if (!idx.length) throw new Error('Pick at least one page.');
+      const fmt = val(f, 'fmt'), scale = +val(f, 'dpi') / 72, mime = 'image/' + fmt, ext = fmt === 'jpeg' ? 'jpg' : 'png';
+      busy(true);
+      try {
+        const files = [];
+        for (const i of idx) { const { c } = await renderToCanvas(i, scale); files.push([`${baseName()}-p${i + 1}.${ext}`, await canvasBytes(c, mime, 0.9)]); }
+        if (files.length === 1) await saveFile(files[0][0], files[0][1], mime);
+        else { const Z = await getZip(); const z = new Z(); files.forEach(([nm, b]) => z.file(nm, b)); await saveFile(`${baseName()}-images.zip`, await z.generateAsync({ type: 'blob' }), 'application/zip'); }
+      } finally { busy(false); }
+    } });
+}
+const xesc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+async function pageParagraphs(i) {
+  const pg = await S.js.getPage(i + 1); const tc = await pg.getTextContent(); const vp = pg.getViewport({ scale: 1 });
+  const items = tc.items.filter((t) => t.str && t.str.trim() !== '' || (t.str === ' ')).map((t) => {
+    const m = pdfjsLib.Util.transform(vp.transform, t.transform); const size = Math.hypot(m[2], m[3]) || Math.hypot(t.transform[2], t.transform[3]);
+    const st = tc.styles[t.fontName] || {}; return { s: t.str, x: m[4], y: m[5], w: t.width * (vp.scale || 1), size, bold: /bold|black|heavy|semibold/i.test((st.fontFamily || '') + ' ' + t.fontName), mono: /mono|courier/i.test(st.fontFamily || '') };
+  }).filter((t) => t.s.length);
+  items.sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.size, b.size) * 0.5 ? a.y - b.y : a.x - b.x);
+  const lines = [];
+  for (const t of items) {
+    const L = lines[lines.length - 1];
+    if (L && Math.abs(L.y - t.y) <= Math.min(L.size, t.size) * 0.5) { const gap = t.x - L.r; L.parts.push((gap > t.size * 0.2 && !/\s$/.test(L.text) && !/^\s/.test(t.s) ? ' ' : '') + t.s); L.text = L.parts.join(''); L.r = Math.max(L.r, t.x + t.w); L.size = Math.max(L.size, t.size); L.bold = L.bold && t.bold; }
+    else lines.push({ y: t.y, x: t.x, r: t.x + t.w, size: t.size, bold: t.bold, parts: [t.s], text: t.s });
+  }
+  const paras = [];
+  for (const L of lines) {
+    const P = paras[paras.length - 1], prev = P && P.last;
+    const join = P && Math.abs(prev.size - L.size) < 0.6 && L.y - prev.y < L.size * 1.6 && L.y - prev.y > 0 && Math.abs(L.x - P.x) < L.size * 3 && prev.bold === L.bold;
+    if (join) { P.text += (/-$/.test(P.text) ? '' : ' ') + L.text.trim(); P.last = L; }
+    else paras.push({ text: L.text.trim(), size: L.size, bold: L.bold, x: L.x, last: L, gap: prev ? L.y - prev.y : 0 });
+  }
+  return { paras, w: vp.width, h: vp.height };
+}
+function docxPara(p, body) {
+  const sz = Math.round(Math.min(72, Math.max(6, p.size)) * 2);
+  const style = p.size >= body * 1.6 ? 'Heading1' : p.size >= body * 1.25 ? 'Heading2' : '';
+  const rpr = `<w:rPr>${p.bold ? '<w:b/>' : ''}<w:sz w:val="${sz}"/></w:rPr>`;
+  return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}<w:spacing w:after="120"/></w:pPr><w:r>${rpr}<w:t xml:space="preserve">${xesc(p.text)}</w:t></w:r></w:p>`;
+}
+function docxImage(rid, k, wPt, hPt) {
+  const cx = Math.round(wPt * 12700), cy = Math.round(hPt * 12700);
+  return `<w:p><w:pPr>${k > 1 ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${k}" name="Page ${k}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${k}" name="page${k}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+}
+function wordDialog() {
+  const n = S.pages.length;
+  modal({ title: 'Export to Word', ok: 'Export', body: `${rangeField('r', 'Pages', n > 1 ? '1-' + n : '1')}
+    <label class="chk"><input type="radio" name="mode" value="text" checked> Editable text: paragraphs and headings you can edit in Word</label>
+    <label class="chk"><input type="radio" name="mode" value="image"> Exact look: each page as a picture</label>
+    <p class="sub">Editable text keeps the wording, headings and bold, but not the exact layout, images, tables or shapes. Exact look keeps everything, but the text can’t be edited in Word.</p>`,
+    onOk: async (f) => {
+      const idx = parseRange(val(f, 'r'), n); if (!idx.length) throw new Error('Pick at least one page.');
+      const mode = f.querySelector('input[name=mode]:checked').value;
+      busy(true);
+      try {
+        const Z = await getZip(); const z = new Z(); const rels = []; let body = ''; let empty = 0;
+        const first = await S.js.getPage(idx[0] + 1); const v0 = first.getViewport({ scale: 1 });
+        const pw = Math.round(v0.width * 20), ph = Math.round(v0.height * 20);
+        const margin = mode === 'image' ? 0 : 1080;
+        if (mode === 'image') {
+          for (let k = 0; k < idx.length; k++) {
+            const { c, w, h } = await renderToCanvas(idx[k], 150 / 72); const rid = 'rIdImg' + (k + 1);
+            z.file(`word/media/page${k + 1}.png`, await canvasBytes(c, 'image/png'));
+            rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/page${k + 1}.png"/>`);
+            const sc = Math.min(1, (v0.width - 2) / w, (v0.height - 8) / h);
+            body += docxImage(rid, k + 1, w * sc, h * sc);
+          }
+        } else {
+          const pages = []; for (const i of idx) pages.push(await pageParagraphs(i));
+          const sizes = {}; pages.forEach((pp) => pp.paras.forEach((p) => { const s = Math.round(p.size); sizes[s] = (sizes[s] || 0) + p.text.length; }));
+          const bodySize = +Object.entries(sizes).sort((a, b) => b[1] - a[1])[0]?.[0] || 11;
+          pages.forEach((pp, k) => { if (!pp.paras.length) empty++; body += pp.paras.map((p) => docxPara(p, bodySize)).join('') + (k < pages.length - 1 ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : ''); });
+          if (empty === pages.length) throw new Error('These pages have no text that can be read: they may be scanned images. Use “Exact look”, or run OCR first.');
+        }
+        z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+        z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+        z.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels.join('')}</Relationships>`);
+        z.file('word/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/></w:rPr></w:style></w:styles>');
+        z.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="${pw}" w:h="${ph}"/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+        await saveFile(`${baseName()}.docx`, await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        if (empty && mode === 'text') toast(`${pl(empty, 'page')} had no readable text and ${empty === 1 ? 'was' : 'were'} left blank.`);
+      } finally { busy(false); }
+    } });
 }
 
 /* ---------- form fields ---------- */
