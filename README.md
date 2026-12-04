@@ -13,7 +13,7 @@ PDFs never leave the browser. Rendering uses pdf.js, writing uses pdf-lib.
 ## Layout
 - `src/engine.js` – content-stream parser and rewriter
 - `src/app.html` – the editor UI (`/*ENGINE*/` is replaced at build time)
-- `build.py` – builds `site/index.html`; Netlify runs it (see `netlify.toml`)
+- `build.py` – builds `site/index.html`; run it after editing `src/` and commit the result; Netlify serves `site/` as is (see `netlify.toml`)
 
 ## Known limits
 Text doesn't reflow (each line is edited on its own). Embedded subset fonts only contain letters already used, so missing letters come from a matching standard font or a font you upload. No form-field or annotation editing, no encrypted PDFs, no OCR.

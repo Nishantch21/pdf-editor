@@ -1,3 +1,4 @@
+# site/index.html is prebuilt and committed (run `python3 build.py` after editing src/).
 [build]
-  command = "python3 build.py"
   publish = "site"
+  command = ""
