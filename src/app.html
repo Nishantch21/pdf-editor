@@ -90,6 +90,16 @@ h2{font-size:20px;letter-spacing:-.02em;line-height:1.1;margin:0 0 4px}
 #busy{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));right:16px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;z-index:40}
 #drop{position:fixed;inset:0;background:color-mix(in srgb,var(--acc) 20%,transparent);border:4px dashed var(--acc);z-index:60;display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--acc)}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+#start{position:absolute;inset:0;display:grid;place-items:center;padding:24px 16px;overflow:auto}
+.drop-card{width:min(560px,100%);border:2px dashed color-mix(in srgb,var(--mute) 55%,transparent);border-radius:16px;padding:40px 24px;text-align:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.drop-card.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--bg))}
+.drop-card svg{width:64px;height:64px;color:var(--ink)}
+.drop-card h1{font-size:clamp(28px,5vw,40px);letter-spacing:-.02em;line-height:1.05;margin:10px 0 8px}
+.drop-card p{color:var(--mute);margin:0 auto 20px;max-width:40ch;font-size:16px}
+.btn.big{height:44px;padding:0 18px;font-size:15px}
+body.nodoc .needdoc{opacity:.4;pointer-events:none}
+body.nodoc #pages,body.nodoc #props{display:none}
+body.nodoc main{grid-template-columns:minmax(0,1fr)!important}
 .pagesbtn{display:none}
 @media (max-width:1100px){main{grid-template-columns:150px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#props{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);max-height:38vh;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}
 @media (max-width:820px){main{grid-template-columns:minmax(0,1fr)}#pages{position:absolute;z-index:30;top:0;bottom:0;left:0;width:170px;box-shadow:4px 0 16px rgba(0,0,0,.2);display:none}#pages.open{display:block}.pagesbtn{display:inline-flex}.fname{display:none}.bar{flex-wrap:wrap;row-gap:6px}.bar .grow,.bar .sep{display:none}.brand{display:none}}
@@ -102,28 +112,37 @@ h2{font-size:20px;letter-spacing:-.02em;line-height:1.1;margin:0 0 4px}
     <span class="fname" id="fname"></span>
     <button class="btn" id="bOpen"><svg viewBox="0 0 24 24"><path d="M4 19V5h6l2 2h8v12z"/></svg>Open PDF</button>
     <span class="sep"></span>
-    <button class="btn icon" id="bUndo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
-    <button class="btn icon" id="bRedo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <button class="btn icon needdoc" id="bUndo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="btn icon needdoc" id="bRedo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
     <span class="sep"></span>
-    <button class="btn icon tool on" data-tool="select" title="Select, move and edit (V)"><svg viewBox="0 0 24 24"><path d="M5 3l13 8-6 1.5L9 19z"/></svg></button>
-    <button class="btn icon tool" data-tool="text" title="Add text (T)"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
-    <button class="btn icon tool" data-tool="image" title="Add image"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg></button>
-    <button class="btn icon tool" data-tool="rect" title="Rectangle (R)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
-    <button class="btn icon tool" data-tool="ellipse" title="Ellipse (E)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
-    <button class="btn icon tool" data-tool="line" title="Line (L)"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/></svg></button>
-    <button class="btn icon tool" data-tool="whiteout" title="White-out area (W)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" stroke-dasharray="3 2"/><path d="M8 12h8"/></svg></button>
+    <button class="btn icon needdoc tool on" data-tool="select" title="Select, move and edit (V)"><svg viewBox="0 0 24 24"><path d="M5 3l13 8-6 1.5L9 19z"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="text" title="Add text (T)"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="image" title="Add image"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="rect" title="Rectangle (R)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="ellipse" title="Ellipse (E)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="line" title="Line (L)"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/></svg></button>
+    <button class="btn icon needdoc tool" data-tool="whiteout" title="White-out area (W)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" stroke-dasharray="3 2"/><path d="M8 12h8"/></svg></button>
     <span class="grow"></span>
-    <button class="btn icon" id="bZo" title="Zoom out">−</button>
-    <button class="btn zoom" id="bZf" title="Fit width">100%</button>
-    <button class="btn icon" id="bZi" title="Zoom in">+</button>
+    <button class="btn icon needdoc" id="bZo" title="Zoom out">−</button>
+    <button class="btn zoom needdoc" id="bZf" title="Fit width">100%</button>
+    <button class="btn icon needdoc" id="bZi" title="Zoom in">+</button>
     <span class="sep"></span>
-    <button class="btn pri" id="bSave"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download PDF</button>
+    <button class="btn pri needdoc" id="bSave"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download PDF</button>
   </header>
   <main>
     <aside id="pages" aria-label="Pages"><div id="thumbs"></div>
       <div class="padd"><button class="btn" id="bBlank">+ Blank page</button><button class="btn" id="bImport">+ Insert PDF…</button></div>
     </aside>
-    <section id="viewer"><div id="load">Loading the editor…</div><div id="stack"></div></section>
+    <section id="viewer"><div id="load">Loading the editor…</div>
+      <div id="start" hidden>
+        <div class="drop-card" id="dropCard">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 6h22l12 12v40H16z" fill="var(--bg)" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M38 6v12h12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M33 46V28m-7 7 7-7 7 7" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <h1>Edit any PDF</h1>
+          <p>Drop a PDF here, or pick one from your device. It stays on your device: nothing is uploaded.</p>
+          <div class="acts2" style="justify-content:center"><button class="btn pri big" id="sOpen">Choose a PDF</button><button class="btn big" id="sBlank">Start with a blank page</button></div>
+        </div>
+      </div>
+      <div id="stack"></div></section>
     <aside id="props" aria-label="Properties"></aside>
   </main>
 </div>
@@ -136,7 +155,7 @@ h2{font-size:20px;letter-spacing:-.02em;line-height:1.1;margin:0 0 4px}
 <input type="file" id="fFont" accept=".ttf,.otf,font/ttf,font/otf" hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script>
 /*ENGINE*/
@@ -162,6 +181,7 @@ async function openBytes(bytes, name, keepHistory) {
   lib.registerFontkit(window.fontkit);
   S.lib = lib; S.bytes = bytes; if (name) S.name = name;
   if (!keepHistory) { S.undo = []; S.redo = []; }
+  showStart(false);
   await reloadView(true);
   return true;
 }
@@ -688,6 +708,9 @@ function setTool(t) {
   S.pages.forEach((P) => (P.div.style.cursor = t === 'select' ? 'default' : t === 'text' ? 'text' : 'crosshair'));
 }
 document.querySelectorAll('.tool').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
+function showStart(on) { $('#start').hidden = !on; document.body.classList.toggle('nodoc', on); }
+$('#sOpen').onclick = () => { $('#fOpen').value = ''; $('#fOpen').click(); };
+$('#sBlank').onclick = async () => { const d = await PDFLib.PDFDocument.create(); d.addPage([595.28, 841.89]); await openBytes(await d.save(), 'untitled.pdf'); };
 function updateUi() { $('#bUndo').disabled = !S.undo.length; $('#bRedo').disabled = !S.redo.length; $('#fname').textContent = S.name; $('#bZf').textContent = Math.round(S.zoom * 100) + '%'; }
 async function history(from, to) {
   if (S.busy || !from.length) return; busy(true);
@@ -789,7 +812,7 @@ async function sample() {
 async function boot() {
   if (!window.pdfjsLib || !window.PDFLib) { $('#load').textContent = 'The PDF libraries did not load. Check your connection and reload.'; return; }
   pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER;
-  try { await openBytes(await sample(), 'sample-brief.pdf'); } catch (e) { console.error(e); $('#load').textContent = 'Could not start: ' + e.message; }
+  $('#load').hidden = true; showStart(true);
   try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
 }
 boot();

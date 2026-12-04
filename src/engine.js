@@ -427,7 +427,7 @@ const PE = (function (P) {
       let join = false;
       if (cur) {
         const last = cur.pieces[cur.pieces.length - 1];
-        if (last.st.font === p.st.font && Math.abs(last.size - p.size) < 0.05 * p.size + 0.01 && last.st.fill === p.st.fill && Math.abs(last.angle - p.angle) < 0.01 && last.appended === p.appended && p.oi - last.oi < 40) {
+        if ((last.st.font === p.st.font || (last.appended && p.appended && last.bt === p.bt)) && Math.abs(last.size - p.size) < 0.05 * p.size + 0.01 && last.st.fill === p.st.fill && Math.abs(last.angle - p.angle) < 0.01 && last.appended === p.appended && p.oi - last.oi < 40) {
           const c = Math.cos(p.angle), s = Math.sin(p.angle);
           const dx = p.origin[0] - last.end[0], dy = p.origin[1] - last.end[1];
           const along = dx * c + dy * s, perp = -dx * s + dy * c;
