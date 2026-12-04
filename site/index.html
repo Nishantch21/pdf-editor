@@ -1064,7 +1064,8 @@ function select(P, e) {
 
 /* ---------- edits ---------- */
 async function commit(pageIdx, fn, hint) {
-  if (S.busy) return; busy(true);
+  while (S.busy) await new Promise((r) => setTimeout(r, 60));
+  busy(true);
   const before = S.bytes;
   try {
     const note = await fn();
@@ -1617,6 +1618,7 @@ function viewToUser(page, u, v) {
   if (r === 270) return [x0 + v, y1 - u, 270];
   return [x0 + u, y0 + v, 0];
 }
+function freshStream(p) { p.contentStream = undefined; p.contentStreamRef = undefined; }
 function viewSize(page) { const b = page.getCropBox(); const r = page.getRotation().angle % 180; return r ? [b.height, b.width] : [b.width, b.height]; }
 
 /* ---------- page tools ---------- */
@@ -1679,7 +1681,7 @@ function watermarkDialog() {
           const p = S.lib.getPage(i); const [W, H] = viewSize(p);
           const t = (ang * Math.PI) / 180; const cu = W / 2 - (Math.cos(t) * w / 2 - Math.sin(t) * size * 0.35), cv = H / 2 - (Math.sin(t) * w / 2 + Math.cos(t) * size * 0.35);
           const [x, y, r] = viewToUser(p, cu, cv);
-          p.drawText(text, { x, y, size, font, color, opacity: op, rotate: PDFLib.degrees(ang + r) });
+          p.drawText(text, { x, y, size, font, color, opacity: op, rotate: PDFLib.degrees(ang + r) }); freshStream(p);
         }
       });
     } });
@@ -1699,7 +1701,7 @@ function pageNumbersDialog() {
           const w = font.widthOfTextAtSize(label, size);
           const u = pos[1] === 'c' ? (W - w) / 2 : pos[1] === 'r' ? W - mg - w : mg; const v = pos[0] === 'b' ? mg : H - mg - size * 0.75;
           const [x, y, r] = viewToUser(p, u, v);
-          p.drawText(label, { x, y, size, font, color, rotate: PDFLib.degrees(r) });
+          p.drawText(label, { x, y, size, font, color, rotate: PDFLib.degrees(r) }); freshStream(p);
         });
       });
     } });
