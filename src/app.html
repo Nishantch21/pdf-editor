@@ -1235,7 +1235,7 @@ function pagesMenuItems() {
   ];
 }
 function toolsMenuItems() {
-  return [{ label: 'Find and replace…', hint: 'Ctrl+F', act: findDialog }, '-', { label: 'Watermark…', act: watermarkDialog }, { label: 'Page numbers…', act: pageNumbersDialog }, { label: 'Compress…', act: compressDialog }, '-', { label: 'Form fields list…', act: fieldsDialog }, { label: 'Flatten form fields', act: flattenForm }];
+  return [{ label: 'Find and replace…', hint: 'Ctrl+F', act: findDialog }, { label: 'Recognise text (OCR)…', act: ocrDialog }, '-', { label: 'Watermark…', act: watermarkDialog }, { label: 'Page numbers…', act: pageNumbersDialog }, { label: 'Compress…', act: compressDialog }, '-', { label: 'Form fields list…', act: fieldsDialog }, { label: 'Flatten form fields', act: flattenForm }];
 }
 function saveMenuItems() {
   return [{ label: 'Download PDF', act: () => $('#bSave').click() }, { label: 'Download with a password…', act: passwordDialog }, { label: 'Extract pages…', act: extractDialog }, '-', { label: 'Export pages as images…', act: imagesDialog }, { label: 'Export to Word…', act: wordDialog }];
@@ -1584,6 +1584,69 @@ function wordDialog() {
         if (empty && mode === 'text') toast(`${pl(empty, 'page')} had no readable text and ${empty === 1 ? 'was' : 'were'} left blank.`);
       } finally { busy(false); }
     } });
+}
+
+/* ---------- OCR: invisible text layer for scanned pages ---------- */
+const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/';
+let tessLib = null;
+async function getTesseract() {
+  if (window.Tesseract) return window.Tesseract;
+  if (!tessLib) tessLib = new Promise((res, rej) => { const s = document.createElement('script'); s.src = TESS + 'tesseract.min.js'; s.onload = () => res(window.Tesseract); s.onerror = () => { tessLib = null; rej(new Error('We couldn’t load the text recognition engine. Check your connection and try again.')); }; document.head.appendChild(s); });
+  return tessLib;
+}
+const OCR_LANGS = [['eng', 'English'], ['spa', 'Spanish'], ['fra', 'French'], ['deu', 'German'], ['por', 'Portuguese'], ['ita', 'Italian'], ['nld', 'Dutch']];
+function ocrDialog() {
+  const n = S.pages.length;
+  modal({ title: 'Recognise text (OCR)', ok: 'Recognise text', body: `<p class="sub">Reads the words in scanned pages and adds them as invisible text under the image, so you can search, select and copy them. The page looks the same.</p>
+    ${rangeField('r', 'Pages', n > 1 ? '1-' + n : '1')}
+    <label class="fld"><span>Language of the document</span><select name="lang">${OCR_LANGS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" name="skip" checked> Skip pages that already have text</label>
+    <p class="sub">The first run downloads about 10 MB for the recognition engine and language. Nothing about your file is uploaded.</p>`,
+    onOk: async (f) => {
+      const idx = parseRange(val(f, 'r'), n); if (!idx.length) throw new Error('Pick at least one page.');
+      runOcr(idx, val(f, 'lang'), val(f, 'skip'));
+    } });
+}
+async function runOcr(idx, lang, skip) {
+  const label = $('#busy'); const setLabel = (t) => { label.textContent = t; };
+  let worker = null, done = 0, words = 0, skipped = 0;
+  busy(true); setLabel('Loading text recognition…');
+  try {
+    const T = await getTesseract();
+    let cur = 0, total = idx.length;
+    worker = await T.createWorker(lang, 1, {
+      workerPath: TESS + 'worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: `https://cdn.jsdelivr.net/npm/@tesseract.js-data/${lang}/4.0.0_best_int`,
+      logger: (m) => { if (m.status === 'recognizing text') setLabel(`Reading page ${cur} of ${total}… ${Math.round(m.progress * 100)}%`); else if (/loading|initializ/.test(m.status)) setLabel('Loading text recognition…'); },
+    });
+    const results = [];
+    for (const i of idx) {
+      cur++;
+      if (skip) { const tc = await (await S.js.getPage(i + 1)).getTextContent(); if (tc.items.some((t) => t.str && t.str.trim())) { skipped++; continue; } }
+      setLabel(`Reading page ${cur} of ${total}…`);
+      const scale = 2.5; const { c } = await renderToCanvas(i, scale);
+      const { data } = await worker.recognize(c);
+      const ws = (data.words || []).filter((w) => w.text && w.text.trim() && w.confidence > 30).map((w) => ({ t: w.text.trim(), b: [w.bbox.x0 / scale, w.bbox.y0 / scale, w.bbox.x1 / scale, w.bbox.y1 / scale] }));
+      results.push({ i, ws }); done++;
+    }
+    busy(false);
+    if (!results.length) { toast(skipped ? 'Every page you picked already has text, so there was nothing to read.' : 'No pages to read.'); return; }
+    await commit(null, async () => {
+      const font = await stdFontFor('Helvetica');
+      for (const { i, ws } of results) {
+        const p = S.lib.getPage(i); const [, dh] = viewSize(p);
+        for (const w of ws) {
+          let txt = w.t; try { font.encodeText(txt); } catch (e) { txt = txt.replace(/[^\x20-\x7e -ÿ]/g, ''); if (!txt) continue; }
+          const bw = w.b[2] - w.b[0], bh = w.b[3] - w.b[1]; const unit = font.widthOfTextAtSize(txt, 1) || 1;
+          const size = Math.max(2, Math.min(bh * 1.25, bw / unit));
+          const [x, y, rot] = viewToUser(p, w.b[0], dh - w.b[3] + bh * 0.18);
+          try { p.drawText(txt, { x, y, size, font, opacity: 0, rotate: PDFLib.degrees(rot) }); words++; } catch (e) { }
+        }
+        freshStream(p);
+      }
+      return [`Recognised ${pl(words, 'word')} on ${pl(done, 'page')}${skipped ? ` (skipped ${pl(skipped, 'page')} that already had text)` : ''}. You can now search, select and copy them. Check names and numbers: recognition can misread small or blurry text.`];
+    });
+  } catch (e) { console.error(e); busy(false); toast(e.message || String(e), 7000); }
+  finally { if (worker) worker.terminate().catch(() => { }); setLabel('Saving…'); }
 }
 
 /* ---------- form fields ---------- */
