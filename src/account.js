@@ -6,7 +6,8 @@ const loadScript = (src) => new Promise((res, rej) => { const s = document.creat
 const fmtDate = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtWhen = (d) => { const t = new Date(d), now = new Date(); return t.toDateString() === now.toDateString() ? t.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : fmtDate(d); };
 const passActive = () => !!(ACC.pass && new Date(ACC.pass.valid_until) > new Date());
-const gated = () => !!(ACC.cfg && ACC.cfg.supabaseUrl);
+const pilot = () => !(ACC.cfg && ACC.cfg.paymentsEnabled);
+const gated = () => !!(ACC.cfg && ACC.cfg.supabaseUrl && !pilot());
 async function accInit() {
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
   try { const r = await fetch('/api/config', { cache: 'no-store' }); if (!r.ok) return; ACC.cfg = await r.json(); } catch (e) { return; }
@@ -32,13 +33,13 @@ function accButton() {
   if (!ACC.user) { b.innerHTML = 'Log in'; b.className = 'btn'; b.title = 'Log in or create an account'; return; }
   const ini = (ACC.user.email || '?')[0].toUpperCase();
   b.className = 'btn acct-btn'; b.title = ACC.user.email;
-  b.innerHTML = `<span class="avatar">${esc(ini)}</span><span class="pill ${passActive() ? 'ok' : ''}">${passActive() ? 'Pass active' : 'No pass'}</span>`;
+  b.innerHTML = `<span class="avatar">${esc(ini)}</span>${pilot() ? '<span class="pill ok">Free pilot</span>' : `<span class="pill ${passActive() ? 'ok' : ''}">${passActive() ? 'Pass active' : 'No pass'}</span>`}`;
 }
 function accMenu(btn) {
   if (!ACC.user) return authDialog('login');
   openMenu(btn, [
     { label: ACC.user.email, disabled: true },
-    { label: passActive() ? `Pass until ${fmtDate(ACC.pass.valid_until)}` : 'Buy a 15-day pass for ₹30', act: () => passActive() ? passDialog() : buyPass() },
+    pilot() ? { label: 'Free during the pilot', disabled: true } : { label: passActive() ? `Pass until ${fmtDate(ACC.pass.valid_until)}` : 'Buy a 15-day pass for ₹30', act: () => passActive() ? passDialog() : buyPass() },
     { label: 'Your documents', act: historyDialog }, '-',
     { label: 'Log out', act: async () => { await ACC.sb.auth.signOut(); toast('You’re logged out.'); } },
   ]);
@@ -93,6 +94,7 @@ async function apiCall(path, body) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong on our side. Try again in a minute.'); return j;
 }
 async function buyPass() {
+  if (pilot()) { toast('Everything is free during the pilot, so there’s nothing to pay for yet.'); return; }
   if (!ACC.sb) { toast('Accounts are still loading. Try again in a moment.'); return; }
   if (!ACC.user) { const p = ACC.pending; ACC.pending = () => { ACC.pending = p; buyPass(); }; return authDialog('signup', 'Create an account so your pass is saved to it. It takes a few seconds.'); }
   busy(true); $('#busy').textContent = 'Starting payment…';

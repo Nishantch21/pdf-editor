@@ -1,5 +1,7 @@
 # Going live: accounts and payments
 
+**Pilot mode:** while `PAYMENTS_ENABLED` is not `true`, accounts and history work but everything (downloads included) is free, and the landing page shows free-pilot wording. You can run the pilot with only the Supabase step and the two Supabase variables (`SUPABASE_URL`, `SUPABASE_ANON_KEY`); Razorpay is needed only when you switch payments on.
+
 The editor works without any of this (everything unlocked). Once the steps below are done, the site gets
 sign-up and login, document history, and the ₹30 / 15-day pass. Downloads and exports need an active pass;
 opening and editing stay free.
@@ -34,6 +36,7 @@ Site configuration → Environment variables → add:
 | `RAZORPAY_KEY_ID` | Razorpay Key ID |
 | `RAZORPAY_KEY_SECRET` | Razorpay Key Secret (secret) |
 | `RAZORPAY_WEBHOOK_SECRET` | the webhook secret you chose (secret) |
+| `PAYMENTS_ENABLED` | leave unset for the free pilot; set to `true` to start charging |
 | `PASS_PRICE_PAISE` | optional, default `3000` (₹30) |
 | `PASS_DAYS` | optional, default `15` |
 

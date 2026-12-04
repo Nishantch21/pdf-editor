@@ -2,6 +2,7 @@
 import { env, json, fail, missing, userFrom, razorpay, db, PRICE } from '../lib/core.mjs';
 export default async (req) => {
   if (req.method !== 'POST') return fail(405, 'Use POST.');
+  if (env('PAYMENTS_ENABLED') !== 'true') return fail(503, 'Payments are off during the pilot. Everything is free for now.');
   const miss = missing('SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET');
   if (miss.length) { console.error('missing env', miss); return fail(503, 'Payments aren’t set up yet. Please try again later.'); }
   const user = await userFrom(req);

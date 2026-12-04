@@ -2,6 +2,7 @@
 import { env, json, fail, missing, userFrom, razorpay, db, hmac, safeEqual, grantPass, PRICE } from '../lib/core.mjs';
 export default async (req) => {
   if (req.method !== 'POST') return fail(405, 'Use POST.');
+  if (env('PAYMENTS_ENABLED') !== 'true') return fail(503, 'Payments are off during the pilot.');
   if (missing('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'RAZORPAY_KEY_SECRET').length) return fail(503, 'Payments aren’t set up yet.');
   const user = await userFrom(req);
   if (!user) return fail(401, 'Please log in again. Your payment is safe and the pass will be added.');
