@@ -51,6 +51,9 @@ main{display:grid;grid-template-columns:150px minmax(0,1fr) 300px;min-height:0;p
 .hd{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--acc);border-radius:2px;pointer-events:auto;margin:-6px 0 0 -6px}
 .tag{position:absolute;left:-2px;top:-24px;background:var(--acc);color:#fff;font-size:12px;font-weight:600;padding:2px 7px;border-radius:5px 5px 5px 0;white-space:nowrap}
 .inkpv{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.acts2.ic{gap:6px}
+.marq{position:absolute;border:1px dashed var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);pointer-events:none}
+.selall{outline:1px dashed var(--acc);outline-offset:0}
 .ghost{position:absolute;pointer-events:none;opacity:.85}
 .cover{position:absolute;background:rgba(255,255,255,.75);pointer-events:none}
 .draw{position:absolute;border:1.5px solid var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent);pointer-events:none}
@@ -297,7 +300,7 @@ $('#viewer').addEventListener('scroll', () => {
 }, { passive: true });
 
 /* ---------- geometry ---------- */
-function an(P) { if (!P.an) { try { P.an = PE.analyze(S.lib, P.i); addNotes(P); } catch (e) { console.error(e); P.an = { elements: [], src: '' }; toast('Could not read the content of page ' + (P.i + 1) + ': ' + e.message); } } return P.an; }
+function an(P) { if (!P.an) { try { P.an = PE.analyze(S.lib, P.i); addNotes(P); markLocks(P); } catch (e) { console.error(e); P.an = { elements: [], src: '' }; toast('Could not read the content of page ' + (P.i + 1) + ': ' + e.message); } } return P.an; }
 function viewRect(P, quad) { const pts = quad.map(([x, y]) => P.vp.convertToViewportPoint(x, y)); const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
 function local(P, ev) { const r = P.div.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
 function toPdf(P, x, y) { return P.vp.convertToPdfPoint(x, y); }
@@ -306,7 +309,7 @@ function hit(P, x, y) {
   const W = { note: 0.1, text: 0.4, image: 1, form: 1.3, shape: 1.1 };
   let best = null, bs = Infinity;
   for (const e of an(P).elements) {
-    if (!S.layers[e.kind]) continue;
+    if (!S.layers[e.kind] || e.locked) continue;
     const b = e.bbox; if (px < b[0] - tol || px > b[2] + tol || py < b[1] - tol || py > b[3] + tol) continue;
     const s = Math.max(1, (b[2] - b[0]) * (b[3] - b[1])) * W[e.kind];
     if (s < bs) { bs = s; best = e; }
@@ -320,6 +323,12 @@ function drawOverlay(P, hov) {
   const ov = P.ov; ov.innerHTML = '';
   if (S.outline) for (const e of an(P).elements) { if (!S.layers[e.kind]) continue; const d = document.createElement('div'); d.className = 'box all t-' + e.kind; place(d, viewRect(P, e.quad)); ov.appendChild(d); }
   if (hov && !(S.sel && S.sel.p === P.i && S.sel.id === hov.id)) { const d = document.createElement('div'); d.className = 'box hov'; place(d, viewRect(P, hov.quad)); ov.appendChild(d); }
+  if (S.sel && S.sel.p === P.i && S.sel.ids.length > 1) {
+    const dv = S.sel.dv || [0, 0]; let u = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const id of S.sel.ids) { const e = an(P).elements[id]; if (!e) continue; const r = viewRect(P, e.quad).map((v, k) => v + dv[k % 2]); u = [Math.min(u[0], r[0]), Math.min(u[1], r[1]), Math.max(u[2], r[2]), Math.max(u[3], r[3])]; const d = document.createElement('div'); d.className = 'box sel'; place(d, r); ov.appendChild(d); }
+    const d = document.createElement('div'); d.className = 'box selall'; place(d, [u[0] - 4, u[1] - 4, u[2] + 4, u[3] + 4]); d.innerHTML = `<span class="tag">${S.sel.ids.length} items</span>`; ov.appendChild(d);
+    return;
+  }
   if (S.sel && S.sel.p === P.i) {
     const e = an(P).elements[S.sel.id]; if (!e) return;
     const r = S.sel.r || viewRect(P, e.quad);
@@ -333,9 +342,13 @@ function drawOverlay(P, hov) {
   }
 }
 function redrawAll() { S.pages.forEach((P) => P.an !== undefined && drawOverlay(P)); }
-function select(P, e) {
+function select(P, e, add) {
   const prev = S.sel && S.pages[S.sel.p];
-  S.sel = e ? { p: P.i, id: e.id } : null; S.note = '';
+  if (add && e && S.sel && S.sel.p === P.i && e.kind !== 'note' && an(P).elements[S.sel.id].kind !== 'note') {
+    const ids = S.sel.ids.includes(e.id) ? S.sel.ids.filter((i) => i !== e.id) : [...S.sel.ids, e.id];
+    if (!ids.length) e = null; else { S.sel = { p: P.i, id: ids.includes(e.id) ? e.id : ids[ids.length - 1], ids }; S.note = ''; drawOverlay(P); renderProps(); return; }
+  }
+  S.sel = e ? { p: P.i, id: e.id, ids: [e.id] } : null; S.note = '';
   if (prev && prev !== P) { drawOverlay(prev); prev.div.classList.remove('lock'); }
   if (P) P.div.classList.toggle('lock', !!e);
   if (P) drawOverlay(P);
@@ -361,8 +374,26 @@ async function commit(pageIdx, fn, hint) {
   }
   busy(false);
 }
+function bestMatch(P, hint, taken) {
+  let best = null, bs = 0;
+  for (const e of an(P).elements) {
+    if ((hint.kind && hint.kind !== 'items' && e.kind !== hint.kind) || (taken && taken.has(e.id))) continue;
+    const b = e.bbox, h = hint.bbox;
+    const ix = Math.max(0, Math.min(b[2], h[2]) - Math.max(b[0], h[0])), iy = Math.max(0, Math.min(b[3], h[3]) - Math.max(b[1], h[1]));
+    const inter = ix * iy, uni = (b[2] - b[0]) * (b[3] - b[1]) + (h[2] - h[0]) * (h[3] - h[1]) - inter;
+    const s = uni > 0 ? inter / uni : 0; if (s > bs) { bs = s; best = e; }
+  }
+  return bs > 0.2 ? best : null;
+}
 function reselect(P, hint) {
   if (!P) return;
+  if (hint.lazy) hint = { kind: hint.kind, bbox: hint.lazy() };
+  if (!hint.many && !hint.bbox) return renderProps();
+  if (hint.many) {
+    const taken = new Set(); for (const h of hint.many) { const e = bestMatch(P, h, taken); if (e) taken.add(e.id); }
+    const ids = [...taken]; if (!ids.length) return renderProps();
+    S.sel = { p: P.i, id: ids[ids.length - 1], ids }; P.div.classList.add('lock'); drawOverlay(P); renderProps(); return;
+  }
   let best = null, bs = 0;
   for (const e of an(P).elements) {
     if (hint.kind && e.kind !== hint.kind) continue;
@@ -389,12 +420,19 @@ async function edit(P, ed, hint) {
   }, hint);
 }
 const tBox = (bb, T) => { const pts = [[bb[0], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]], [bb[2], bb[1]]].map(([x, y]) => PE.ap(T, x, y)); return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))]; };
-function transformSel(T) { const P = S.pages[S.sel.p], e = an(P).elements[S.sel.id]; edit(P, { type: 'transform', id: e.id, T }, { kind: e.kind, bbox: tBox(e.bbox, T) }); }
-function deleteSel() { if (!S.sel) return; const P = S.pages[S.sel.p]; edit(P, { type: 'delete', id: S.sel.id }); }
+function transformSel(T) {
+  const P = S.pages[S.sel.p];
+  if (S.sel.ids.length > 1) return editMany(P, S.sel.ids.map((id) => ({ type: 'transform', id, T })), S.sel.ids.map((id) => { const e = an(P).elements[id]; return { kind: e.kind, bbox: tBox(e.bbox, T) }; }));
+  const e = an(P).elements[S.sel.id]; edit(P, { type: 'transform', id: e.id, T }, { kind: e.kind, bbox: tBox(e.bbox, T) });
+}
+async function editMany(P, eds, hints) {
+  await commit(P.i, async () => PE.applyMany(S.lib, an(P), eds, { customFonts: {} }), hints ? { many: hints } : null);
+}
+function deleteSel() { if (!S.sel) return; const P = S.pages[S.sel.p]; if (S.sel.ids.length > 1) return editMany(P, S.sel.ids.map((id) => ({ type: 'delete', id }))); edit(P, { type: 'delete', id: S.sel.id }); }
 
 /* ---------- copy / cut / paste / duplicate ---------- */
-function snap() { const P = S.pages[S.sel.p]; return { ...PE.copy(S.lib, an(P), S.sel.id), page: P.i, n: {} }; }
-function copySel() { if (!S.sel) return null; if (an(S.pages[S.sel.p]).elements[S.sel.id].kind === 'note') { toast('Notes can’t be copied yet.'); return null; } S.clip = snap(); renderProps(); toast(`Copied ${KIND[S.clip.kind].toLowerCase()}. Paste with Ctrl+V on any page.`, 2500); return S.clip; }
+function snap() { const P = S.pages[S.sel.p]; return { ...PE.mergeClips(S.sel.ids.map((id) => PE.copy(S.lib, an(P), id))), page: P.i, n: {} }; }
+function copySel() { if (!S.sel) return null; if (an(S.pages[S.sel.p]).elements[S.sel.id].kind === 'note') { toast('Notes can’t be copied yet.'); return null; } S.clip = snap(); renderProps(); toast(`Copied ${S.clip.count > 1 ? S.clip.count + ' items' : KIND[S.clip.kind].toLowerCase()}. Paste with Ctrl+V on any page.`, 2500); return S.clip; }
 function cutSel() { if (!copySel()) return; deleteSel(); }
 async function pasteClip(c, ti) {
   if (!c || S.busy) return;
@@ -467,12 +505,22 @@ function bindPage(P) {
     }
     if (S.tool !== 'select') return;
     const hd = ev.target.dataset && ev.target.dataset.h;
-    if (hd && S.sel) { ev.preventDefault(); P.div.setPointerCapture(ev.pointerId); const e = an(P).elements[S.sel.id]; drag = { mode: 'resize', h: hd, r0: viewRect(P, e.quad), x0: x, y0: y, e }; return; }
+    if (hd && S.sel && S.sel.ids.length === 1) { ev.preventDefault(); P.div.setPointerCapture(ev.pointerId); const e = an(P).elements[S.sel.id]; drag = { mode: 'resize', h: hd, r0: viewRect(P, e.quad), x0: x, y0: y, e }; return; }
     const h = hit(P, x, y);
-    if (!h) { select(P, null); return; }
-    if (!(S.sel && S.sel.p === P.i && S.sel.id === h.id)) select(P, h);
+    const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    if (!h) {
+      if (!add) select(P, null);
+      ev.preventDefault(); P.div.setPointerCapture(ev.pointerId);
+      const d = document.createElement('div'); d.className = 'marq'; P.ov.appendChild(d);
+      drag = { mode: 'marquee', x0: x, y0: y, x, y, d, add }; return;
+    }
+    if (add) { select(P, h, true); return; }
+    const inSel = S.sel && S.sel.p === P.i && S.sel.ids.includes(h.id);
+    if (!inSel) select(P, h);
     ev.preventDefault(); P.div.setPointerCapture(ev.pointerId);
-    drag = { mode: 'move', x0: x, y0: y, e: h, r0: viewRect(P, h.quad), moved: false };
+    const ids = S.sel.ids; const rs = ids.map((id) => viewRect(P, an(P).elements[id].quad));
+    const r0 = ids.length > 1 ? [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))] : viewRect(P, h.quad);
+    drag = { mode: 'move', x0: x, y0: y, e: h, r0, moved: false, multi: ids.length > 1 };
   });
   P.div.addEventListener('pointercancel', () => { if (drag) { if (drag.g) { drag.g.remove(); drag.c.remove(); } if (drag.d) drag.d.remove(); drag = null; if (S.sel) { S.sel.r = null; drawOverlay(P); } } });
   P.div.addEventListener('pointerup', (ev) => { if (drag) { const d = drag; drag = null; dragEnd(P, d, ev); } });
@@ -489,6 +537,7 @@ function bindPage(P) {
 }
 function dragMove(P, d, ev) {
   const [x, y] = local(P, ev); d.x = x; d.y = y;
+  if (d.mode === 'marquee') { place(d.d, [Math.min(d.x0, x), Math.min(d.y0, y), Math.max(d.x0, x), Math.max(d.y0, y)]); return; }
   if (d.mode === 'ink') { const l = d.pts[d.pts.length - 1]; if (Math.hypot(x - l[0], y - l[1]) >= 1.5) { d.pts.push([x, y]); d.svg.firstChild.setAttribute('points', d.pts.map((q) => q.join(',')).join(' ')); } return; }
   if (d.mode === 'draw') { place(d.d, [Math.min(d.x0, x), Math.min(d.y0, y), Math.max(d.x0, x), Math.max(d.y0, y)]); if (S.tool === 'line') { d.d.style.border = '0'; d.d.style.background = 'none'; d.d.innerHTML = `<svg style="position:absolute;inset:0;overflow:visible" width="100%" height="100%"><line x1="${d.x0 < x ? 0 : '100%'}" y1="${d.y0 < y ? 0 : '100%'}" x2="${d.x0 < x ? '100%' : 0}" y2="${d.y0 < y ? '100%' : 0}" stroke="#1d2bd8" stroke-width="2"/></svg>`; } return; }
   if (d.mode === 'move') {
@@ -503,7 +552,7 @@ function dragMove(P, d, ev) {
       P.div.append(c, g); d.g = g; d.c = c;
     }
     d.g.style.left = d.r0[0] + dx + 'px'; d.g.style.top = d.r0[1] + dy + 'px';
-    S.sel.r = [d.r0[0] + dx, d.r0[1] + dy, d.r0[2] + dx, d.r0[3] + dy]; drawOverlay(P);
+    if (d.multi) S.sel.dv = [dx, dy]; else S.sel.r = [d.r0[0] + dx, d.r0[1] + dy, d.r0[2] + dx, d.r0[3] + dy]; drawOverlay(P);
   }
   if (d.mode === 'resize') {
     let [x0, y0, x1, y1] = d.r0; const k = d.h;
@@ -514,6 +563,15 @@ function dragMove(P, d, ev) {
   }
 }
 function dragEnd(P, d) {
+  if (d.mode === 'marquee') {
+    d.d.remove(); const r = [Math.min(d.x0, d.x), Math.min(d.y0, d.y), Math.max(d.x0, d.x), Math.max(d.y0, d.y)];
+    if (r[2] - r[0] < 4 && r[3] - r[1] < 4) return;
+    const got = an(P).elements.filter((e) => S.layers[e.kind] && e.kind !== 'note' && !e.locked && (() => { const v = viewRect(P, e.quad); return v[0] >= r[0] && v[1] >= r[1] && v[2] <= r[2] && v[3] <= r[3]; })());
+    const base = d.add && S.sel && S.sel.p === P.i ? S.sel.ids : [];
+    const ids = [...new Set([...base, ...got.map((e) => e.id)])];
+    if (!ids.length) { select(P, null); return; }
+    S.sel = { p: P.i, id: ids[ids.length - 1], ids }; P.div.classList.add('lock'); drawOverlay(P); renderProps(); return;
+  }
   if (d.mode === 'ink') {
     if (d.pts.length < 2) d.pts.push([d.pts[0][0] + 0.5, d.pts[0][1] + 0.5]);
     const pts = simplify(d.pts, 0.8).map(([vx, vy]) => toPdf(P, vx, vy));
@@ -537,7 +595,7 @@ function dragEnd(P, d) {
   }
   if (d.mode === 'move') {
     if (d.g) { d.g.remove(); d.c.remove(); }
-    if (!d.moved) { S.sel && (S.sel.r = null); return; }
+    if (!d.moved) { if (S.sel) { S.sel.r = null; S.sel.dv = null; } return; }
     const a = toPdf(P, d.x0, d.y0), b = toPdf(P, d.x, d.y);
     transformSel([1, 0, 0, 1, b[0] - a[0], b[1] - a[1]]);
   }
@@ -605,12 +663,22 @@ function renderProps() {
   const P = S.sel && S.pages[S.sel.p]; const e = P && an(P).elements[S.sel.id];
   const note = S.note ? `<p class="note">${esc(S.note)}</p>` : '';
   let h = '';
-  if (!e) {
+  const multi = S.sel && S.sel.ids.length > 1;
+  if (multi) {
+    const n = S.sel.ids.length;
+    h = `<h2>${n} items selected</h2><p class="sub">Shift-click to add or remove items. Drag any of them to move them together.</p>${note}
+      <div class="fld"><span>Align</span></div><div class="acts2 ic">${[['l', 'Left', 'M4 4v16M8 7h10v4H8zM8 14h6v4H8z'], ['c', 'Centre', 'M12 3v18M6 7h12v4H6zM8 14h8v4H8z'], ['r', 'Right', 'M20 4v16M6 7h10v4H6zM10 14h6v4h-6z'], ['t', 'Top', 'M4 4h16M7 8h4v10H7zM14 8h4v6h-4z'], ['m', 'Middle', 'M3 12h18M7 6h4v12H7zM14 8h4v8h-4z'], ['b', 'Bottom', 'M4 20h16M7 6h4v10H7zM14 10h4v6h-4z']].map(([k, t, d]) => `<button class="btn icon" data-align="${k}" title="Align ${t.toLowerCase()}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join('')}</div>
+      <div class="fld"><span>Distribute evenly</span></div><div class="acts2"><button class="btn" data-dist="h"${n < 3 ? ' disabled' : ''}>Horizontally</button><button class="btn" data-dist="v"${n < 3 ? ' disabled' : ''}>Vertically</button></div>
+      <div class="acts2" style="margin-top:14px"><button class="btn pri" id="mGroup">Group</button><button class="btn" id="mLock">Lock</button><button class="btn danger" id="pDel">Delete</button></div>
+      <div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
+      <p class="how">Group bundles them into one PDF group (a form object) that moves as one piece. Lock keeps items from being selected or moved while you work.</p>`;
+  } else if (!e) {
     const p = S.pages[S.cur]; const els = p ? an(p).elements : [];
     const cnt = (k) => els.filter((x) => x.kind === k).length;
     h = `<h2>${S.tool === 'select' ? 'Pick anything on the page' : 'Draw on the page'}</h2><p class="sub">${S.tool === 'select' ? 'Click to select. Drag to move. Double-click text to retype it.' : 'Click or drag on the page to place it.'}</p>${note}
       <dl class="kv"><dt>File</dt><dd>${esc(S.name)}</dd><dt>Pages</dt><dd>${S.pages.length}</dd><dt>Page ${S.cur + 1}</dt><dd>${pl(cnt('text'), 'text run')} · ${pl(cnt('image'), 'image')} · ${pl(cnt('shape'), 'shape')}${cnt('form') ? ' · ' + pl(cnt('form'), 'group') : ''}</dd></dl>
-      ${S.clip ? `<div class="acts2" style="margin:0 0 16px"><button class="btn pri" id="pPaste">Paste ${KIND[S.clip.kind].toLowerCase()} on page ${S.cur + 1}</button></div>` : ''}
+      ${els.some((x) => x.locked) ? `<div class="acts2" style="margin:0 0 16px"><button class="btn" id="mUnlock">Unlock ${pl(els.filter((x) => x.locked).length, 'locked item')} on this page</button></div>` : ''}
+      ${S.clip ? `<div class="acts2" style="margin:0 0 16px"><button class="btn pri" id="pPaste">Paste ${S.clip.count > 1 ? S.clip.count + ' items' : KIND[S.clip.kind].toLowerCase()} on page ${S.cur + 1}</button></div>` : ''}
       ${layerChips()}
       <div class="fld"><span>New text style</span></div>
       <div class="row"><label class="fld"><span>Font</span><select id="dFont">${fontOptions(DEF.text.font)}</select></label><label class="fld" style="max-width:84px"><span>Size</span><input id="dSize" type="number" min="4" max="200" value="${DEF.text.size}"></label><label class="fld" style="max-width:70px"><span>Colour</span><input id="dCol" type="color" value="${DEF.text.color}"></label></div>
@@ -631,22 +699,22 @@ function renderProps() {
       <div class="row"><label class="fld"><span>Font</span><select id="pFont">${fontOptions('original', e.fontBase)}</select></label></div>
       <div class="row"><label class="fld" style="max-width:90px"><span>Size (pt)</span><input id="pSize" type="number" min="1" max="400" step="0.5" value="${+e.size.toFixed(1)}"></label><label class="fld" style="max-width:80px"><span>Colour</span><input id="pCol" type="color" value="${e.color}"></label>
       <label class="fld"><span>Style</span><span class="row" style="gap:6px"><button class="btn icon" id="pB" aria-pressed="false" style="font-weight:800">B</button><button class="btn icon" id="pI" aria-pressed="false" style="font-style:italic">I</button></span></label></div>
-      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
+      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
       ${layerChips()}<p class="how">Bold and italic switch to a standard font. Drag the text on the page to move it, arrow keys nudge it.</p>`;
   } else if (e.kind === 'image') {
     const w = e.bbox[2] - e.bbox[0], hh = e.bbox[3] - e.bbox[1];
     h = `<h2>Image</h2><p class="sub">${e.inline ? 'Inline image' : 'Image object'}${e.w ? ` · ${e.w}×${e.h}px` : ''}</p>${note}
       <dl class="kv"><dt>Placed size</dt><dd>${w.toFixed(1)} × ${hh.toFixed(1)} pt</dd>${e.w ? `<dt>Resolution</dt><dd>${Math.round(e.w / (w / 72))} dpi</dd>` : ''}</dl>
-      <div class="acts2"><button class="btn pri" id="pRep">Replace image…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
+      <div class="acts2"><button class="btn pri" id="pRep">Replace image…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
       ${layerChips()}<p class="how">Drag to move. Drag a corner to resize (Shift frees the proportions). The replacement fills the same box.</p>`;
   } else if (e.kind === 'shape') {
     h = `<h2>Shape</h2><p class="sub">Vector path · ${e.hasFill && e.hasStroke ? 'filled and outlined' : e.hasFill ? 'filled' : 'outlined'}</p>${note}
       <div class="row">${e.hasFill ? `<label class="fld"><span>Fill</span><input id="pFill" type="color" value="${e.fill}"></label>` : ''}${e.hasStroke ? `<label class="fld"><span>Stroke</span><input id="pStroke" type="color" value="${e.stroke}"></label><label class="fld"><span>Width</span><input id="pLw" type="number" min="0" step="0.25" value="${+e.lw.toFixed(2)}"></label>` : ''}</div>
-      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
+      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
       ${layerChips()}<p class="how">Drag to move, drag a corner to resize. Colours here are applied as RGB.</p>`;
   } else {
     h = `<h2>Group</h2><p class="sub">A bundle of content (form object) placed as one piece</p>${note}
-      <div class="acts2"><button class="btn pri" id="pFlat">Unpack to edit inside</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
+      <div class="acts2"><button class="btn pri" id="pFlat">Ungroup to edit inside</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
       ${layerChips()}<p class="how">Move or resize it as one piece, or unpack it so its text, images and shapes become separately editable on this page.</p>`;
   }
   box.innerHTML = h;
@@ -660,6 +728,11 @@ function renderProps() {
   on('dStroke', 'input', (ev) => (DEF.shape.stroke = ev.target.value));
   on('dLw', 'change', (ev) => (DEF.shape.lw = +ev.target.value));
   on('pDel', 'click', deleteSel);
+  box.querySelectorAll('[data-align]').forEach((b) => (b.onclick = () => alignSel(b.dataset.align)));
+  box.querySelectorAll('[data-dist]').forEach((b) => (b.onclick = () => distributeSel(b.dataset.dist)));
+  on('mGroup', 'click', groupSel);
+  on('mLock', 'click', lockSel);
+  on('mUnlock', 'click', () => { const pi = S.cur; S.locks = S.locks.filter((l) => l.p !== pi); const pp = S.pages[pi]; pp.an = null; drawOverlay(pp); renderProps(); });
   on('dInk', 'input', (ev) => (DEF.ink.color = ev.target.value));
   on('dInkW', 'change', (ev) => (DEF.ink.lw = +ev.target.value || 2));
   on('dInkO', 'change', (ev) => (DEF.ink.op = Math.min(100, Math.max(5, +ev.target.value || 100))));
@@ -806,7 +879,7 @@ window.addEventListener('keydown', (ev) => {
     const d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[ev.key];
     nudge.v[0] += d[0]; nudge.v[1] += d[1];
     const e = an(P).elements[S.sel.id]; const r = viewRect(P, e.quad); const z = S.zoom;
-    S.sel.r = [r[0] + nudge.v[0] * z, r[1] + nudge.v[1] * z, r[2] + nudge.v[0] * z, r[3] + nudge.v[1] * z]; drawOverlay(P);
+    if (S.sel.ids.length > 1) S.sel.dv = [nudge.v[0] * z, nudge.v[1] * z]; else S.sel.r = [r[0] + nudge.v[0] * z, r[1] + nudge.v[1] * z, r[2] + nudge.v[0] * z, r[3] + nudge.v[1] * z]; drawOverlay(P);
     clearTimeout(nudge.h); nudge.h = setTimeout(() => { const [vx, vy] = nudge.v; nudge.v = [0, 0]; const a = toPdf(P, 0, 0), b = toPdf(P, vx * z, vy * z); transformSel([1, 0, 0, 1, b[0] - a[0], b[1] - a[1]]); }, 450);
   }
 });
@@ -1138,6 +1211,47 @@ $('#bMSave').onclick = (e) => openMenu(e.currentTarget, saveMenuItems());
     zoomAt(d / pinch.d, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch.d = d;
   }, { passive: false });
   v.addEventListener('touchend', () => { pinch = null; });
+}
+
+/* ---------- multi-select tools ---------- */
+S.locks = [];
+function markLocks(P) { for (const e of P.an.elements) e.locked = S.locks.some((l) => l.p === P.i && l.kind === e.kind && l.bbox.every((v, k) => Math.abs(v - e.bbox[k]) < 0.6)); }
+function lockSel() {
+  const P = S.pages[S.sel.p];
+  for (const id of S.sel.ids) { const e = an(P).elements[id]; e.locked = true; S.locks.push({ p: P.i, kind: e.kind, bbox: e.bbox.slice() }); }
+  toast(`Locked ${pl(S.sel.ids.length, 'item')}. Unlock from the side panel when nothing is selected.`);
+  select(P, null);
+}
+function viewDeltaToT(P, dx, dy) { const a = toPdf(P, 0, 0), b = toPdf(P, dx, dy); return [1, 0, 0, 1, b[0] - a[0], b[1] - a[1]]; }
+function alignSel(k) {
+  const P = S.pages[S.sel.p]; const items = S.sel.ids.map((id) => ({ id, r: viewRect(P, an(P).elements[id].quad) }));
+  const u = [Math.min(...items.map((i) => i.r[0])), Math.min(...items.map((i) => i.r[1])), Math.max(...items.map((i) => i.r[2])), Math.max(...items.map((i) => i.r[3]))];
+  const eds = [], hints = [];
+  for (const { id, r } of items) {
+    let dx = 0, dy = 0;
+    if (k === 'l') dx = u[0] - r[0]; if (k === 'r') dx = u[2] - r[2]; if (k === 'c') dx = (u[0] + u[2]) / 2 - (r[0] + r[2]) / 2;
+    if (k === 't') dy = u[1] - r[1]; if (k === 'b') dy = u[3] - r[3]; if (k === 'm') dy = (u[1] + u[3]) / 2 - (r[1] + r[3]) / 2;
+    const e = an(P).elements[id]; const T = viewDeltaToT(P, dx, dy); hints.push({ kind: e.kind, bbox: tBox(e.bbox, T) });
+    if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) eds.push({ type: 'transform', id, T });
+  }
+  if (eds.length) editMany(P, eds, hints);
+}
+function distributeSel(dir) {
+  const P = S.pages[S.sel.p]; const items = S.sel.ids.map((id) => ({ id, r: viewRect(P, an(P).elements[id].quad) }));
+  const a = dir === 'h' ? 0 : 1; items.sort((x, y) => x.r[a] - y.r[a]);
+  const total = items.reduce((t, i) => t + i.r[a + 2] - i.r[a], 0); const span = items[items.length - 1].r[a + 2] - items[0].r[a];
+  const gap = (span - total) / (items.length - 1); let pos = items[0].r[a];
+  const eds = [], hints = [];
+  for (const it of items) {
+    const d = pos - it.r[a]; pos += it.r[a + 2] - it.r[a] + gap;
+    const e = an(P).elements[it.id]; const T = viewDeltaToT(P, a === 0 ? d : 0, a === 1 ? d : 0); hints.push({ kind: e.kind, bbox: tBox(e.bbox, T) });
+    if (Math.abs(d) > 0.05) eds.push({ type: 'transform', id: it.id, T });
+  }
+  if (eds.length) editMany(P, eds, hints);
+}
+async function groupSel() {
+  const P = S.pages[S.sel.p]; const ids = S.sel.ids.slice(); let bb;
+  await commit(P.i, async () => { bb = await PE.group(S.lib, an(P), ids); }, { kind: 'form', bbox: null, lazy: () => bb });
 }
 
 /* ---------- markup: highlight, notes ---------- */

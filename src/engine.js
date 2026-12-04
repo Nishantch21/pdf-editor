@@ -540,7 +540,7 @@ const PE = (function (P) {
     return { tj: '[' + parts.join(' ') + '] TJ', missing: [...missing] };
   }
 
-  async function apply(doc, an, ed, extras) {
+  async function plan(doc, an, ed, extras) {
     const page = doc.getPage(an.pageIndex);
     const src = an.src; const el = ed.id != null ? an.elements[ed.id] : null;
     const edits = []; let append = '';
@@ -668,9 +668,35 @@ const PE = (function (P) {
         break;
       }
     }
-    commit(doc, page, src, edits, append);
+    return { edits, append, note };
+  }
+  async function apply(doc, an, ed, extras) { return applyMany(doc, an, [ed], extras); }
+  async function applyMany(doc, an, eds, extras) {
+    const edits = [], appends = [], notes = [];
+    for (const ed of eds) { const r = await plan(doc, an, ed, extras); edits.push(...r.edits); if (r.append) appends.push(r.append); notes.push(...r.note); }
+    commit(doc, doc.getPage(an.pageIndex), an.src, edits, appends.join('\n'));
     if (doc.flush) await doc.flush();
-    return note;
+    return notes;
+  }
+  /* Merge several copied snippets into one. */
+  function mergeClips(clips) {
+    const b = clips.reduce((a, c) => [Math.min(a[0], c.bbox[0]), Math.min(a[1], c.bbox[1]), Math.max(a[2], c.bbox[2]), Math.max(a[3], c.bbox[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+    return { kind: clips.length > 1 ? 'items' : clips[0].kind, body: clips.map((c) => c.body).join('\n'), values: Object.assign({}, ...clips.map((c) => c.values)), bbox: b, text: clips.map((c) => c.text).filter(Boolean).join('\n'), doc: clips[0].doc, count: clips.length };
+  }
+  /* Turn several elements into one Form XObject (a real PDF group). */
+  async function group(doc, an, ids) {
+    const page = doc.getPage(an.pageIndex);
+    const clips = ids.map((id) => copy(doc, an, id)); const m = mergeClips(clips);
+    const res = {};
+    for (const [k, v] of Object.entries(m.values)) { const [cat, name] = [k.slice(0, k.indexOf('/')), k.slice(k.indexOf('/') + 1)]; (res[cat] = res[cat] || {})[name] = v; }
+    const resDictObj = doc.context.obj({}); for (const [cat, entries] of Object.entries(res)) { const d = doc.context.obj({}); for (const [n, v] of Object.entries(entries)) d.set(N(n), v); resDictObj.set(N(cat), d); }
+    const pad = 2, bb = [m.bbox[0] - pad, m.bbox[1] - pad, m.bbox[2] + pad, m.bbox[3] + pad];
+    const xo = doc.context.flateStream(toBytes(m.body), { Type: 'XObject', Subtype: 'Form', BBox: bb, Resources: resDictObj });
+    const key = addRes(doc, page, 'XObject', 'PEGrp', doc.context.register(xo));
+    const edits = [];
+    for (const id of ids) { const r = await plan(doc, an, { type: 'delete', id }, {}); edits.push(...r.edits); }
+    commit(doc, page, an.src, edits, `q /${key} Do Q`);
+    return bb;
   }
 
   /* Inline a Form XObject's content into the page so its contents become editable. */
@@ -744,6 +770,6 @@ const PE = (function (P) {
     commit(doc, page, src, [], `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ`);
   }
 
-  return { copy, paste, analyze, apply, tokenize, mul, ap, inv, guessFamily, stdName, toStr, toBytes, MARK };
+  return { copy, paste, analyze, apply, applyMany, mergeClips, group, tokenize, mul, ap, inv, guessFamily, stdName, toStr, toBytes, MARK };
 })(typeof PDFLib !== 'undefined' ? PDFLib : require('pdf-lib'));
 if (typeof module !== 'undefined') module.exports = PE;
