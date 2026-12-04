@@ -88,6 +88,22 @@ h2{font-size:20px;letter-spacing:-.02em;line-height:1.1;margin:0 0 4px}
 .how{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
 .how b{color:var(--ink)}
 .how ul{padding-left:18px;margin:6px 0}
+.split{display:inline-flex;flex:none}.split .btn:first-child{border-radius:8px 0 0 8px}.split .btn+.btn{border-radius:0 8px 8px 0;border-left:1px solid rgba(255,255,255,.35);width:32px}
+.menu-btn svg{width:16px;height:16px}.menu-btn.open{border-color:var(--acc)}
+.pop{position:fixed;z-index:70;min-width:220px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.pop button{display:flex;justify-content:space-between;gap:16px;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:6px;cursor:pointer;font-size:14px}
+.pop button:hover,.pop button:focus-visible{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.pop button:disabled{opacity:.4}
+.pop kbd{font:inherit;font-size:12px;color:var(--mute)}
+.pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+#modal{position:fixed;inset:0;z-index:80;background:rgba(10,12,16,.45);display:grid;place-items:center;padding:16px}
+#modal .card{background:var(--bg);color:var(--ink);border-radius:14px;padding:22px;width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#modal .card.wide{width:min(640px,100%)}
+#modal h2{margin-bottom:14px}
+.chk{display:flex;align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+.chk input[type=checkbox],.chk input[type=radio]{width:18px;height:18px;accent-color:var(--acc)}
+.chk input:not([type=checkbox]):not([type=radio]){border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);font-size:16px}
+.merr{color:light-dark(#b3261e,#ff8a80);margin:0 0 10px}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#101418;color:#fff;padding:10px 14px;border-radius:9px;max-width:min(560px,calc(100vw - 32px));font-size:13px;z-index:50;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #busy{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));right:16px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;z-index:40}
 #drop{position:fixed;inset:0;background:color-mix(in srgb,var(--acc) 20%,transparent);border:4px dashed var(--acc);z-index:60;display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--acc)}
@@ -125,16 +141,19 @@ body.nodoc main{grid-template-columns:minmax(0,1fr)!important}
     <button class="btn icon needdoc tool" data-tool="ellipse" title="Ellipse (E)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
     <button class="btn icon needdoc tool" data-tool="line" title="Line (L)"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/></svg></button>
     <button class="btn icon needdoc tool" data-tool="whiteout" title="White-out area (W)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" stroke-dasharray="3 2"/><path d="M8 12h8"/></svg></button>
+    <span class="sep"></span>
+    <button class="btn needdoc menu-btn" id="bMPages">Pages <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+    <button class="btn needdoc menu-btn" id="bMTools">Tools <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
     <span class="grow"></span>
     <button class="btn icon needdoc" id="bZo" title="Zoom out">−</button>
     <button class="btn zoom needdoc" id="bZf" title="Fit width">100%</button>
     <button class="btn icon needdoc" id="bZi" title="Zoom in">+</button>
     <span class="sep"></span>
-    <button class="btn pri needdoc" id="bSave"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download PDF</button>
+    <span class="split needdoc"><button class="btn pri" id="bSave"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download PDF</button><button class="btn pri icon menu-btn" id="bMSave" title="More download options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button></span>
   </header>
   <main>
     <aside id="pages" aria-label="Pages"><div id="thumbs"></div>
-      <div class="padd"><button class="btn" id="bBlank">+ Blank page</button><button class="btn" id="bImport">+ Insert PDF…</button></div>
+      <div class="padd"><button class="btn" id="bBlank">+ Blank page</button><button class="btn" id="bImport">+ Insert PDFs…</button></div>
     </aside>
     <section id="viewer"><div id="load">Loading the editor…</div>
       <div id="start" hidden>
@@ -152,8 +171,9 @@ body.nodoc main{grid-template-columns:minmax(0,1fr)!important}
 <div id="toast" hidden></div>
 <div id="busy" hidden>Saving…</div>
 <div id="drop" hidden>Drop a PDF to open it</div>
-<input type="file" id="fOpen" accept="application/pdf,.pdf" hidden>
-<input type="file" id="fImport" accept="application/pdf,.pdf" hidden>
+<div id="modal" hidden></div>
+<input type="file" id="fOpen" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="fImport" accept="application/pdf,.pdf" multiple hidden>
 <input type="file" id="fImg" accept="image/png,image/jpeg" hidden>
 <input type="file" id="fFont" accept=".ttf,.otf,font/ttf,font/otf" hidden>
 
@@ -899,9 +919,9 @@ function busy(on) { S.busy = on; $('#busy').hidden = !on; }
 /* ---------- loading ---------- */
 async function openBytes(bytes, name, keepHistory) {
   let lib;
-  try { lib = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); }
-  catch (e) { toast('Could not read that PDF: ' + (e.message || e)); return false; }
-  if (lib.isEncrypted) { toast('This PDF is encrypted. Remove its password protection first, then open it here.'); return false; }
+  if (keepHistory) lib = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+  else { lib = await loadAny(bytes, name); if (!lib) return false; if (lib.isEncrypted || lib._decrypted !== undefined) { } }
+  if (!keepHistory) { try { const plain = await lib.save({ useObjectStreams: false }); lib = await PDFLib.PDFDocument.load(plain, { updateMetadata: false }); bytes = plain; } catch (e) { } }
   lib.registerFontkit(window.fontkit);
   S.lib = lib; S.bytes = bytes; if (name) S.name = name;
   if (!keepHistory) { S.undo = []; S.redo = []; }
@@ -1151,7 +1171,7 @@ function bindPage(P) {
     const [x, y] = local(P, ev);
     S.cur = P.i; markThumb();
     if (S.tool === 'text') return;
-    if (['rect', 'ellipse', 'line', 'whiteout'].includes(S.tool)) {
+    if (['rect', 'ellipse', 'line', 'whiteout', 'crop'].includes(S.tool)) {
       ev.preventDefault(); P.div.setPointerCapture(ev.pointerId);
       const d = document.createElement('div'); d.className = 'draw'; if (S.tool === 'ellipse') d.style.borderRadius = '50%'; P.ov.appendChild(d);
       drag = { mode: 'draw', x0: x, y0: y, x, y, d }; return;
@@ -1211,6 +1231,7 @@ function dragEnd(P, d) {
     const a = toPdf(P, r[0], r[1]), b = toPdf(P, r[2], r[3]);
     const rect = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
     const p0 = toPdf(P, d.x0, d.y0), p1 = toPdf(P, d.x, d.y);
+    if (tool === 'crop') { setTool('select'); if (rect[2] - rect[0] < 10 || rect[3] - rect[1] < 10) return; cropDialog(rect); return; }
     const st = shapeStyle();
     const ed = tool === 'whiteout' ? { type: 'addShape', shape: 'rect', rect, fill: '#ffffff' } : { type: 'addShape', shape: tool, rect, line: [...p0, ...p1], fill: tool === 'line' ? null : st.fill, stroke: st.stroke, lw: st.lw };
     edit(P, ed, { kind: 'shape', bbox: rect });
@@ -1392,20 +1413,14 @@ async function openFile(f) {
   busy(true); const ok = await openBytes(new Uint8Array(await f.arrayBuffer()), f.name); busy(false);
   if (ok) $('#viewer').scrollTop = 0;
 }
-$('#fOpen').onchange = (ev) => openFile(ev.target.files[0]);
-$('#fImport').onchange = async (ev) => {
-  const f = ev.target.files[0]; if (!f) return;
-  const other = await PDFLib.PDFDocument.load(new Uint8Array(await f.arrayBuffer()), { ignoreEncryption: true }).catch(() => null);
-  if (!other || other.isEncrypted) { toast('Could not read that PDF.'); return; }
-  const at = S.cur + 1;
-  await commit(null, async () => { const ps = await S.lib.copyPages(other, other.getPageIndices()); ps.forEach((p, k) => S.lib.insertPage(at + k, p)); });
-  toast(`Inserted ${other.getPageCount()} page${other.getPageCount() === 1 ? '' : 's'} after page ${at}.`);
-};
+$('#fOpen').onchange = (ev) => openFiles([...ev.target.files]);
+async function openFiles(fs) { fs = fs.filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (!fs.length) { toast('That is not a PDF file.'); return; } await openFile(fs[0]); if (fs.length > 1 && S.lib) { await insertFiles(fs.slice(1), S.lib.getPageCount()); S.name = baseName() + '-merged.pdf'; updateUi(); } }
+$('#fImport').onchange = (ev) => { const fs = [...ev.target.files]; if (fs.length) insertFiles(fs, S.cur + 1); };
 let dragDepth = 0;
 window.addEventListener('dragenter', (e) => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; $('#drop').hidden = false; } });
 window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#drop').hidden = true; } });
 window.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-window.addEventListener('drop', (e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dragDepth = 0; $('#drop').hidden = true; openFile(e.dataTransfer.files[0]); });
+window.addEventListener('drop', (e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dragDepth = 0; $('#drop').hidden = true; const fs = [...e.dataTransfer.files]; if (S.lib && fs.length && !e.target.closest('#start')) { const imgs = fs.filter((f) => /image\/(png|jpeg)/.test(f.type)); if (imgs.length) return addImageFile(imgs[0]); } openFiles(fs); });
 
 /* ---------- page operations ---------- */
 async function pageOp(a, i, j) {
@@ -1445,13 +1460,13 @@ $('#bUndo').onclick = () => history(S.undo, S.redo);
 $('#bRedo').onclick = () => history(S.redo, S.undo);
 $('#bOpen').onclick = () => { $('#fOpen').value = ''; $('#fOpen').click(); };
 $('#bPages').onclick = () => $('#pages').classList.toggle('open');
-function setZoom(z, fit) {
+function setZoom(z, fit, keep) {
   S.fit = !!fit; const v = $('#viewer'); const rel = v.scrollTop / Math.max(1, v.scrollHeight);
   if (fit) { const vw = v.clientWidth - 40; z = vw / (S.pages[0] ? S.pages[0].base.width : 600); }
   S.zoom = Math.max(0.25, Math.min(4, z));
   for (const P of S.pages) { sizePage(P); P.rendered = false; drawOverlay(P); }
-  io.disconnect(); S.pages.forEach((P) => io.observe(P.div));
-  v.scrollTop = rel * v.scrollHeight; updateUi();
+  clearTimeout(setZoom.r); setZoom.r = setTimeout(() => { io.disconnect(); S.pages.forEach((P) => io.observe(P.div)); }, keep ? 180 : 0);
+  if (!keep) v.scrollTop = rel * v.scrollHeight; updateUi();
 }
 $('#bZi').onclick = () => setZoom(S.zoom * 1.2);
 $('#bZo').onclick = () => setZoom(S.zoom / 1.2);
@@ -1461,15 +1476,10 @@ $('#bSave').onclick = async () => {
   busy(true); let out;
   try { out = await S.lib.save({ useObjectStreams: true, updateFieldAppearances: false }); } catch (e) { busy(false); toast('Could not build the PDF: ' + e.message); return; }
   busy(false);
-  const filename = S.name.replace(/(\.pdf)?$/i, '') .replace(/-edited$/, '') + '-edited.pdf';
-  if (dl) {
-    try { await dl.save({ filename, data: new Blob([out], { type: 'application/pdf' }) }); toast('Saved ' + filename); }
-    catch (e) { if (e && e.code !== 'declined') toast('Download is not available here (' + (e.code || e.message) + ').'); }
-  } else {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'application/pdf' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-  }
+  await saveFile(baseName() + '-edited.pdf', out, 'application/pdf');
 };
 window.addEventListener('keydown', (ev) => {
+  if (!$('#modal').hidden || !S.lib) return;
   const tag = (ev.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? history(S.redo, S.undo) : history(S.undo, S.redo); return; }
@@ -1530,6 +1540,294 @@ async function sample() {
   p2.drawText('Trail list', { x: 48, y: 780, size: 22, font: HB });
   ['Ridge Loop · 6.2 km · 310 m climb', 'Creek Walk · 2.4 km · 40 m climb', 'Summit Trail · 9.8 km · 620 m climb'].forEach((t, k) => p2.drawText(t, { x: 48, y: 748 - k * 22, size: 13, font: T }));
   return d.save();
+}
+
+
+/* ---------- shared helpers: files, menus, dialogs ---------- */
+async function saveFile(filename, data, mime) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' });
+  if (dl) {
+    try { await dl.save({ filename, data: blob }); toast('Saved ' + filename); return true; }
+    catch (e) { if (e && e.code !== 'declined') toast('Download is not available here (' + (e.code || e.message) + ').'); return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000); return true;
+}
+const baseName = () => S.name.replace(/(\.pdf)?$/i, '').replace(/-edited$/, '');
+let zipLib = null;
+async function getZip() {
+  if (window.JSZip) return window.JSZip;
+  if (!zipLib) zipLib = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; s.onload = () => res(window.JSZip); s.onerror = () => { zipLib = null; rej(new Error('Could not load the zip library.')); }; document.head.appendChild(s); });
+  return zipLib;
+}
+function closeMenus() { document.querySelectorAll('.pop').forEach((p) => p.remove()); }
+function openMenu(btn, items) {
+  const was = btn.classList.contains('open'); closeMenus(); document.querySelectorAll('.menu-btn.open').forEach((b) => b.classList.remove('open'));
+  if (was) return;
+  btn.classList.add('open');
+  const pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'menu');
+  for (const it of items) {
+    if (it === '-') { pop.appendChild(Object.assign(document.createElement('hr'), {})); continue; }
+    const b = document.createElement('button'); b.setAttribute('role', 'menuitem'); b.innerHTML = `<span>${esc(it.label)}</span>${it.hint ? `<kbd>${esc(it.hint)}</kbd>` : ''}`;
+    if (it.disabled) b.disabled = true;
+    b.onclick = () => { closeMenus(); btn.classList.remove('open'); it.act(); };
+    pop.appendChild(b);
+  }
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect(); const w = pop.offsetWidth;
+  pop.style.top = r.bottom + 6 + 'px'; pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+}
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.pop') && !e.target.closest('.menu-btn')) { closeMenus(); document.querySelectorAll('.menu-btn.open').forEach((b) => b.classList.remove('open')); } });
+function modal({ title, body, ok = 'Apply', onOk, wide }) {
+  const m = $('#modal'); m.hidden = false;
+  m.innerHTML = `<form class="card${wide ? ' wide' : ''}" novalidate><h2>${esc(title)}</h2><div class="mb">${body}</div><p class="merr" hidden></p><div class="acts2" style="justify-content:flex-end"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri" type="submit">${esc(ok)}</button></div></form>`;
+  const form = m.querySelector('form'); const err = m.querySelector('.merr');
+  const close = () => { m.hidden = true; m.innerHTML = ''; };
+  m.querySelector('[data-x]').onclick = close;
+  m.onpointerdown = (e) => { if (e.target === m) close(); };
+  form.onkeydown = (e) => { if (e.key === 'Escape') close(); e.stopPropagation(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true;
+    try { const r = await onOk(form); if (r === false) return; close(); }
+    catch (x) { err.textContent = x.message || String(x); err.hidden = false; }
+  };
+  setTimeout(() => { const f = form.querySelector('input,select,textarea'); f && f.focus(); }, 0);
+  return form;
+}
+const val = (form, n) => form.elements[n] && (form.elements[n].type === 'checkbox' ? form.elements[n].checked : form.elements[n].value);
+function parseRange(str, n) {
+  const out = []; const s = String(str || '').trim();
+  if (!s || /^all$/i.test(s)) return [...Array(n).keys()];
+  for (const part of s.split(/[,\s]+/).filter(Boolean)) {
+    const m = /^(\d+)?\s*-\s*(\d+)?$/.exec(part);
+    if (m) { const a = m[1] ? +m[1] : 1, b = m[2] ? +m[2] : n; if (a < 1 || b > n || a > b) throw new Error(`"${part}" is outside pages 1 to ${n}.`); for (let k = a; k <= b; k++) out.push(k - 1); }
+    else if (/^\d+$/.test(part)) { const k = +part; if (k < 1 || k > n) throw new Error(`Page ${k} doesn't exist (1 to ${n}).`); out.push(k - 1); }
+    else throw new Error(`Couldn't read "${part}". Use numbers like 1-3, 5, 8-.`);
+  }
+  return [...new Set(out)];
+}
+const rangeField = (name, label, value = 'all') => `<label class="fld"><span>${label}</span><input name="${name}" value="${value}" placeholder="all, or e.g. 1-3, 5, 8-"></label>`;
+function hexRgb(h) { return PDFLib.rgb(parseInt(h.substr(1, 2), 16) / 255, parseInt(h.substr(3, 2), 16) / 255, parseInt(h.substr(5, 2), 16) / 255); }
+/* Map a point in the page as displayed (origin bottom-left of the visible, rotated page) to user space, plus the text angle. */
+function viewToUser(page, u, v) {
+  const b = page.getCropBox(); const r = ((page.getRotation().angle % 360) + 360) % 360;
+  const x0 = b.x, y0 = b.y, x1 = b.x + b.width, y1 = b.y + b.height;
+  if (r === 90) return [x1 - v, y0 + u, 90];
+  if (r === 180) return [x1 - u, y1 - v, 180];
+  if (r === 270) return [x0 + v, y1 - u, 270];
+  return [x0 + u, y0 + v, 0];
+}
+function viewSize(page) { const b = page.getCropBox(); const r = page.getRotation().angle % 180; return r ? [b.height, b.width] : [b.width, b.height]; }
+
+/* ---------- page tools ---------- */
+async function insertFiles(files, at) {
+  const docs = [];
+  for (const f of files) { const d = await loadAny(new Uint8Array(await f.arrayBuffer()), f.name); if (d) docs.push(d); }
+  if (!docs.length) return;
+  let n = 0;
+  await commit(null, async () => { for (const d of docs) { const ps = await S.lib.copyPages(d, d.getPageIndices()); ps.forEach((p) => S.lib.insertPage(at + n++, p)); } });
+  toast(`Inserted ${n} page${n === 1 ? '' : 's'} after page ${at}.`);
+}
+function extractDialog() {
+  const n = S.lib.getPageCount();
+  modal({ title: 'Extract pages', ok: 'Download', body: `${rangeField('r', 'Pages to extract', S.cur + 1)}<label class="chk"><input type="checkbox" name="rm"> Also remove them from this document</label>`,
+    onOk: async (f) => {
+      const idx = parseRange(val(f, 'r'), n); if (!idx.length) throw new Error('Pick at least one page.');
+      if (val(f, 'rm') && idx.length === n) throw new Error('You can’t remove every page.');
+      const out = await PDFLib.PDFDocument.create(); (await out.copyPages(S.lib, idx)).forEach((p) => out.addPage(p));
+      await saveFile(`${baseName()}-pages-${String(val(f, 'r')).replace(/[^0-9,-]+/g, '').replace(/,/g, '_') || 'all'}.pdf`, await out.save(), 'application/pdf');
+      if (val(f, 'rm')) await commit(null, async () => { idx.sort((a, b) => b - a).forEach((i) => S.lib.removePage(i)); });
+    } });
+}
+function splitDialog() {
+  const n = S.lib.getPageCount();
+  modal({ title: 'Split into separate PDFs', ok: 'Split and download .zip', body: `<label class="chk"><input type="radio" name="m" value="every" checked> Every <input name="k" type="number" min="1" value="1" style="width:70px"> page(s)</label><label class="chk"><input type="radio" name="m" value="at"> Start a new file at pages <input name="at" placeholder="e.g. 4, 9" style="width:120px"></label><p class="sub">${n} pages now.</p>`,
+    onOk: async (f) => {
+      let starts = [];
+      if (val(f, 'm') === 'every' || f.elements.m.value === 'every') { const k = Math.max(1, +val(f, 'k') || 1); for (let i = 0; i < n; i += k) starts.push(i); }
+      else { starts = [0, ...parseRange(val(f, 'at'), n)].sort((a, b) => a - b); starts = [...new Set(starts)]; }
+      if (starts.length < 2) throw new Error('That would make just one file.');
+      const Z = await getZip(); const zip = new Z();
+      for (let s = 0; s < starts.length; s++) {
+        const a = starts[s], b = (starts[s + 1] ?? n) - 1; const out = await PDFLib.PDFDocument.create();
+        (await out.copyPages(S.lib, Array.from({ length: b - a + 1 }, (_, k) => a + k))).forEach((p) => out.addPage(p));
+        zip.file(`${baseName()}-${a + 1 === b + 1 ? 'p' + (a + 1) : 'p' + (a + 1) + '-' + (b + 1)}.pdf`, await out.save());
+      }
+      await saveFile(`${baseName()}-split.zip`, await zip.generateAsync({ type: 'blob' }), 'application/zip');
+    } });
+}
+async function cropPages(rect, idx) {
+  await commit(null, async () => { for (const i of idx) S.lib.getPage(i).setCropBox(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]); });
+}
+function cropDialog(rect) {
+  modal({ title: 'Crop', ok: 'Crop', body: `<p class="sub">Visible area: ${Math.round(rect[2] - rect[0])} × ${Math.round(rect[3] - rect[1])} pt. Content outside stays in the file but is hidden.</p>${rangeField('r', 'Pages', S.cur + 1)}`,
+    onOk: async (f) => { await cropPages(rect, parseRange(val(f, 'r'), S.lib.getPageCount())); } });
+}
+async function uncrop(i) { await commit(null, async () => { const p = S.lib.getPage(i); const m = p.getMediaBox(); p.setCropBox(m.x, m.y, m.width, m.height); }); }
+async function stdFontFor(name) { let m = S.fontCache.get(S.lib); if (!m) { m = {}; S.fontCache.set(S.lib, m); } if (!m['std:' + name]) m['std:' + name] = await S.lib.embedFont(name); return m['std:' + name]; }
+function watermarkDialog() {
+  modal({ title: 'Watermark', body: `<label class="fld"><span>Text</span><input name="t" value="CONFIDENTIAL" required></label>
+    <div class="row"><label class="fld"><span>Size</span><input name="s" type="number" value="64" min="6" max="400"></label><label class="fld"><span>Angle</span><input name="a" type="number" value="45" min="-180" max="180"></label><label class="fld"><span>Opacity %</span><input name="o" type="number" value="18" min="1" max="100"></label><label class="fld" style="max-width:76px"><span>Colour</span><input name="c" type="color" value="#c62828"></label></div>
+    ${rangeField('r', 'Pages')}<p class="sub">It becomes regular page content, so you can select, move or delete it afterwards.</p>`,
+    onOk: async (f) => {
+      const text = val(f, 't').trim(); if (!text) throw new Error('Type the watermark text.');
+      const idx = parseRange(val(f, 'r'), S.lib.getPageCount()); const size = +val(f, 's') || 64, ang = +val(f, 'a') || 0, op = Math.min(1, Math.max(0.01, (+val(f, 'o') || 18) / 100)), color = hexRgb(val(f, 'c'));
+      await commit(null, async () => {
+        const font = await stdFontFor(PDFLib.StandardFonts.HelveticaBold); let w;
+        try { w = font.widthOfTextAtSize(text, size); } catch (e) { throw new Error('Use Latin letters for the watermark, or add it with the Text tool and an uploaded font.'); }
+        for (const i of idx) {
+          const p = S.lib.getPage(i); const [W, H] = viewSize(p);
+          const t = (ang * Math.PI) / 180; const cu = W / 2 - (Math.cos(t) * w / 2 - Math.sin(t) * size * 0.35), cv = H / 2 - (Math.sin(t) * w / 2 + Math.cos(t) * size * 0.35);
+          const [x, y, r] = viewToUser(p, cu, cv);
+          p.drawText(text, { x, y, size, font, color, opacity: op, rotate: PDFLib.degrees(ang + r) });
+        }
+      });
+    } });
+}
+function pageNumbersDialog() {
+  modal({ title: 'Page numbers', body: `<label class="fld"><span>Format</span><input name="fmt" value="Page {n} of {total}"></label>
+    <div class="row"><label class="fld"><span>Position</span><select name="pos"><option value="bc">Bottom centre</option><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tc">Top centre</option><option value="tr">Top right</option><option value="tl">Top left</option></select></label><label class="fld" style="max-width:90px"><span>Size</span><input name="s" type="number" value="10" min="5" max="72"></label></div>
+    <div class="row"><label class="fld"><span>First number</span><input name="st" type="number" value="1"></label><label class="fld"><span>Margin (pt)</span><input name="mg" type="number" value="28" min="0"></label><label class="fld" style="max-width:76px"><span>Colour</span><input name="c" type="color" value="#333333"></label></div>
+    ${rangeField('r', 'Pages')}<p class="sub">{n} is the number, {total} the count of numbered pages.</p>`,
+    onOk: async (f) => {
+      const idx = parseRange(val(f, 'r'), S.lib.getPageCount()).sort((a, b) => a - b); const fmt = val(f, 'fmt') || '{n}', pos = val(f, 'pos'), size = +val(f, 's') || 10, st = parseInt(val(f, 'st'), 10) || 1, mg = +val(f, 'mg') || 0, color = hexRgb(val(f, 'c'));
+      await commit(null, async () => {
+        const font = await stdFontFor(PDFLib.StandardFonts.Helvetica);
+        idx.forEach((i, k) => {
+          const p = S.lib.getPage(i); const [W, H] = viewSize(p);
+          const label = fmt.replace(/\{n\}/g, st + k).replace(/\{total\}/g, st + idx.length - 1);
+          const w = font.widthOfTextAtSize(label, size);
+          const u = pos[1] === 'c' ? (W - w) / 2 : pos[1] === 'r' ? W - mg - w : mg; const v = pos[0] === 'b' ? mg : H - mg - size * 0.75;
+          const [x, y, r] = viewToUser(p, u, v);
+          p.drawText(label, { x, y, size, font, color, rotate: PDFLib.degrees(r) });
+        });
+      });
+    } });
+}
+function compressDialog() {
+  modal({ title: 'Compress', ok: 'Compress', body: `<label class="chk"><input type="checkbox" name="img" checked> Shrink photos (JPEG images) to at most <input name="dpi" type="number" value="150" min="50" max="600" style="width:70px"> dpi at <input name="q" type="number" value="70" min="20" max="95" style="width:60px">% quality</label><p class="sub">Also packs the file structure more tightly. Other image types, fonts and vector content are kept as they are, so savings depend on how photo-heavy the file is.</p>`,
+    onOk: async (f) => {
+      const before = (await S.lib.save({ useObjectStreams: true })).length; let changed = 0;
+      if (val(f, 'img')) await commit(null, async () => { changed = await shrinkJpegs(+val(f, 'dpi') || 150, (+val(f, 'q') || 70) / 100); });
+      const after = (await S.lib.save({ useObjectStreams: true })).length;
+      const kb = (b) => (b / 1024 > 1024 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB');
+      toast(`${kb(before)} → ${kb(after)}${changed ? `, ${changed} photo${changed === 1 ? '' : 's'} shrunk` : ''}. Download to keep it.`, 7000);
+    } });
+}
+async function shrinkJpegs(dpi, q) {
+  const { PDFName: Nm, PDFRawStream: RS, PDFRef: Ref, PDFNumber: Num } = PDFLib;
+  const need = new Map(); // ref string -> {ref, maxInches}
+  S.lib.getPages().forEach((pg, i) => {
+    const res = pg.node.Resources(); const xo = res && S.lib.context.lookup(res.get(Nm.of('XObject')));
+    if (!xo || !xo.entries) return;
+    const an2 = PE.analyze(S.lib, i);
+    for (const e of an2.elements) if (e.kind === 'image' && !e.inline) {
+      const ref = xo.get(Nm.of(e.name)); if (!(ref instanceof Ref)) continue;
+      const inches = Math.max(e.bbox[2] - e.bbox[0], e.bbox[3] - e.bbox[1]) / 72; const k = ref.toString();
+      need.set(k, { ref, inches: Math.max(inches, need.get(k) ? need.get(k).inches : 0) });
+    }
+  });
+  let n = 0;
+  for (const { ref, inches } of need.values()) {
+    const st = S.lib.context.lookup(ref); if (!(st instanceof RS)) continue;
+    const filt = st.dict.get(Nm.of('Filter')); const fname = filt && (filt.decodeText ? filt.decodeText() : (filt.asArray && filt.asArray().length === 1 ? filt.asArray()[0].decodeText() : ''));
+    if (fname !== 'DCTDecode' || st.dict.get(Nm.of('SMask')) === undefined && false) continue;
+    const w = st.dict.get(Nm.of('Width')).asNumber(), h = st.dict.get(Nm.of('Height')).asNumber();
+    const target = Math.max(1, Math.round(inches * dpi)); const scale = Math.min(1, target / Math.max(w, h));
+    try {
+      const bmp = await createImageBitmap(new Blob([st.contents], { type: 'image/jpeg' }));
+      const cw = Math.max(1, Math.round(bmp.width * scale)), ch = Math.max(1, Math.round(bmp.height * scale));
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cw, ch); x.drawImage(bmp, 0, 0, cw, ch);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', q)); const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (bytes.length >= st.contents.length * 0.95) continue;
+      const d = st.dict.clone(S.lib.context);
+      d.set(Nm.of('Width'), Num.of(cw)); d.set(Nm.of('Height'), Num.of(ch)); d.set(Nm.of('ColorSpace'), Nm.of('DeviceRGB')); d.set(Nm.of('BitsPerComponent'), Num.of(8));
+      d.delete(Nm.of('Decode')); d.delete(Nm.of('DecodeParms')); d.set(Nm.of('Filter'), Nm.of('DCTDecode')); d.set(Nm.of('Length'), Num.of(bytes.length));
+      S.lib.context.assign(ref, RS.of(d, bytes)); n++;
+    } catch (e) { console.warn('skip image', e); }
+  }
+  return n;
+}
+function passwordDialog() {
+  modal({ title: 'Download with a password', ok: 'Download', body: `<label class="fld"><span>Password to open the file</span><input name="u" type="password" autocomplete="new-password" required></label><label class="fld"><span>Repeat it</span><input name="u2" type="password" autocomplete="new-password"></label>
+    <label class="chk"><input type="checkbox" name="pr" checked> Allow printing</label><label class="chk"><input type="checkbox" name="cp" checked> Allow copying text</label><label class="chk"><input type="checkbox" name="md"> Allow changes</label><p class="sub">Encrypted with AES-256. There's no way to recover a forgotten password.</p>`,
+    onOk: async (f) => {
+      const u = val(f, 'u'); if (!u) throw new Error('Type a password.'); if (u !== val(f, 'u2')) throw new Error('The two passwords don’t match.');
+      const copy = await PDFLib.PDFDocument.load(await S.lib.save({ useObjectStreams: true }));
+      const owner = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      copy.encrypt({ userPassword: u, ownerPassword: owner, permissions: { printing: val(f, 'pr') ? 'highResolution' : undefined, copying: !!val(f, 'cp'), modifying: !!val(f, 'md'), annotating: !!val(f, 'md'), fillingForms: true, contentAccessibility: true, documentAssembly: !!val(f, 'md') } });
+      await saveFile(`${baseName()}-protected.pdf`, await copy.save({ useObjectStreams: false }), 'application/pdf');
+    } });
+}
+function askPassword(name, wrong) {
+  return new Promise((resolve) => {
+    let done = false;
+    const f = modal({ title: 'This PDF is password-protected', ok: 'Open', body: `<p class="sub">${esc(name || 'The file')} needs its password to open.${wrong ? ' <b>That password didn’t work.</b>' : ''}</p><label class="fld"><span>Password</span><input name="p" type="password" autocomplete="current-password"></label>`,
+      onOk: (fm) => { done = true; resolve(val(fm, 'p')); } });
+    const obs = new MutationObserver(() => { if ($('#modal').hidden && !done) { obs.disconnect(); resolve(null); } }); obs.observe($('#modal'), { attributes: true });
+  });
+}
+/* Load any PDF, asking for a password when needed; returns a decrypted PDFDocument or null. */
+async function loadAny(bytes, name) {
+  let d;
+  try { d = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); }
+  catch (e) { toast('Could not read ' + (name || 'that PDF') + ': ' + (e.message || e)); return null; }
+  if (!d.isEncrypted) return d;
+  try { return await PDFLib.PDFDocument.load(bytes, { password: '', updateMetadata: false }); } catch (e) { }
+  for (let wrong = false; ;) {
+    const pw = await askPassword(name, wrong); if (pw == null) return null;
+    try { const x = await PDFLib.PDFDocument.load(bytes, { password: pw, updateMetadata: false }); toast('Unlocked. Downloads are saved without the password unless you choose “Download with a password”.', 6000); return x; }
+    catch (e) { wrong = true; }
+  }
+}
+
+/* ---------- menus ---------- */
+function pagesMenuItems() {
+  const i = S.cur;
+  return [
+    { label: 'Rotate page', act: () => pageOp('rot', i) }, { label: 'Duplicate page', act: () => pageOp('dup', i) }, { label: 'Delete page', act: () => pageOp('del', i) },
+    { label: 'Insert blank page', act: () => pageOp('blank', i) }, { label: 'Insert PDF files…', act: () => { $('#fImport').value = ''; $('#fImport').click(); } }, '-',
+    { label: 'Crop page…', hint: 'drag an area', act: () => setTool('crop') }, { label: 'Remove crop', act: () => uncrop(i) }, '-',
+    { label: 'Extract pages…', act: extractDialog }, { label: 'Split into files…', act: splitDialog },
+  ];
+}
+function toolsMenuItems() {
+  return [{ label: 'Watermark…', act: watermarkDialog }, { label: 'Page numbers…', act: pageNumbersDialog }, { label: 'Compress…', act: compressDialog }];
+}
+function saveMenuItems() {
+  return [{ label: 'Download PDF', act: () => $('#bSave').click() }, { label: 'Download with a password…', act: passwordDialog }, { label: 'Extract pages…', act: extractDialog }];
+}
+$('#bMPages').onclick = (e) => openMenu(e.currentTarget, pagesMenuItems());
+$('#bMTools').onclick = (e) => openMenu(e.currentTarget, toolsMenuItems());
+$('#bMSave').onclick = (e) => openMenu(e.currentTarget, saveMenuItems());
+
+/* ---------- zoom with ctrl/cmd + wheel and pinch ---------- */
+{
+  const v = $('#viewer'); let pend = null, raf = 0;
+  const zoomAt = (factor, cx, cy) => {
+    const r = v.getBoundingClientRect(); const px = cx - r.left + v.scrollLeft, py = cy - r.top + v.scrollTop;
+    const old = S.zoom; const nz = Math.max(0.25, Math.min(4, old * factor)); if (nz === old) return;
+    setZoom(nz, false, true); const k = nz / old;
+    v.scrollLeft = px * k - (cx - r.left); v.scrollTop = py * k - (cy - r.top);
+  };
+  v.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || !S.pages.length) return;
+    e.preventDefault();
+    const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025));
+    pend = pend ? { f: pend.f * f, x: e.clientX, y: e.clientY } : { f, x: e.clientX, y: e.clientY };
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; const p = pend; pend = null; if (p) zoomAt(p.f, p.x, p.y); });
+  }, { passive: false });
+  let g0 = 1; // Safari trackpad pinch
+  v.addEventListener('gesturestart', (e) => { e.preventDefault(); g0 = 1; });
+  v.addEventListener('gesturechange', (e) => { e.preventDefault(); zoomAt(e.scale / g0, e.clientX, e.clientY); g0 = e.scale; });
+  const touches = new Map(); let pinch = null; // two-finger pinch on touch screens
+  v.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; } }, { passive: true });
+  v.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return; e.preventDefault();
+    const [a, b] = e.touches; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    zoomAt(d / pinch.d, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch.d = d;
+  }, { passive: false });
+  v.addEventListener('touchend', () => { pinch = null; });
 }
 
 /* ---------- boot ---------- */
