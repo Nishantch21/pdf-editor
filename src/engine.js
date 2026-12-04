@@ -311,9 +311,9 @@ const PE = (function (P) {
     for (let oi = 0; oi < ops.length; oi++) {
       const o = ops[oi], a = o.args, nv = (k) => (a[k] && a[k].t === 'num' ? a[k].v : 0);
       switch (o.op) {
-        case 'q': stack.push({ ...g, ctm: g.ctm.slice(), gs: g.gs.slice(), clips: g.clips.slice(), line: { ...g.line } }); break;
-        case 'Q': if (stack.length) g = stack.pop(); break;
-        case 'cm': if (a.length >= 6) g.ctm = mul([nv(0), nv(1), nv(2), nv(3), nv(4), nv(5)], g.ctm); break;
+        case 'q': if (path) { path.irr = true; path.dQ--; } stack.push({ ...g, ctm: g.ctm.slice(), gs: g.gs.slice(), clips: g.clips.slice(), line: { ...g.line } }); break;
+        case 'Q': if (path) { path.irr = true; path.dQ++; } if (stack.length) g = stack.pop(); break;
+        case 'cm': if (path) path.irr = true; if (a.length >= 6) g.ctm = mul([nv(0), nv(1), nv(2), nv(3), nv(4), nv(5)], g.ctm); break;
         case 'w': g.lw = nv(0); g.line = { ...g.line, w: raw(o) }; break;
         case 'J': case 'j': case 'd': case 'M': g.line = { ...g.line, [o.op]: raw(o) }; break;
         case 'gs': g.gs.push(raw(o)); if (g.gs.length > 8) g.gs.shift(); break;
@@ -395,7 +395,8 @@ const PE = (function (P) {
         case 'W': case 'W*': if (path) { path.clip = o.op; path.clipRaw = src.slice(path.s, o.s); } break;
         default:
           if (PATH_OPS[o.op]) {
-            if (!path) path = { s: o.s, pts: [], clip: false, ctm: g.ctm.slice() };
+            if (!path) path = { s: o.s, pts: [], segs: [], clip: false, ctm: g.ctm.slice(), irr: false, dQ: 0 };
+            path.segs.push({ op: o.op, pts: o.op === 're' ? rectPts(g.ctm, nv(0), nv(1), nv(0) + nv(2), nv(1) + nv(3)) : Array.from({ length: a.length >> 1 }, (_, k) => ap(g.ctm, nv(2 * k), nv(2 * k + 1))) });
             if (o.op === 're') { const [x, y, w, h] = [nv(0), nv(1), nv(2), nv(3)]; path.pts.push(...rectPts(g.ctm, x, y, x + w, y + h)); }
             else for (let k = 0; k + 1 < a.length; k += 2) path.pts.push(ap(g.ctm, nv(k), nv(k + 1)));
           } else if (PAINT[o.op]) {
@@ -404,7 +405,14 @@ const PE = (function (P) {
               const stroke = /^[SsBb]/.test(o.op);
               if (stroke) { const e = g.lw * Math.hypot(g.ctm[0], g.ctm[1]) / 2; bb = [bb[0] - e, bb[1] - e, bb[2] + e, bb[3] + e]; }
               const fill = o.op !== 'S' && o.op !== 's';
-              els.push({ ...ctx(), kind: 'shape', s: path.s, e: o.e, ctm: path.ctm, bbox: bb, quad: [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]], paint: o.op, hasFill: fill, hasStroke: stroke, fill: colorHex(g.fc), stroke: colorHex(g.sc), lw: g.lw });
+              let norm = null;
+              if (path.irr) {
+                // path built across q/Q/cm (pdf-lib does this): rewrite it in the paint-time coordinate system
+                const ic = inv(g.ctm) || I; const P2 = (pt) => { const [x, y] = ap(ic, pt[0], pt[1]); return f(x) + ' ' + f(y); };
+                const body = path.segs.map((sg) => sg.op === 're' ? `${P2(sg.pts[0])} m ${P2(sg.pts[1])} l ${P2(sg.pts[2])} l ${P2(sg.pts[3])} l h` : sg.pts.map(P2).join(' ') + ' ' + sg.op).join('\n') + '\n' + o.op;
+                norm = { pre: path.dQ > 0 ? 'Q '.repeat(path.dQ) : '', post: path.dQ < 0 ? ' q'.repeat(-path.dQ) : '', body };
+              }
+              els.push({ ...ctx(), ...(norm || {}), kind: 'shape', s: path.s, e: o.e, ctm: path.irr ? g.ctm.slice() : path.ctm, bbox: bb, quad: [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]], paint: o.op, hasFill: fill, hasStroke: stroke, fill: colorHex(g.fc), stroke: colorHex(g.sc), lw: g.lw });
             }
             if (path && path.clip && path.pts.length) g.clips = [...g.clips, { ctm: path.ctm, path: path.clipRaw, rule: path.clip, bbox: bboxOf(path.pts) }];
             path = null;
@@ -493,7 +501,8 @@ const PE = (function (P) {
     const ctm = T ? mul(p.ctm, T) : p.ctm;
     return `q ${fm(ctm)} cm BT ${stateOps(p.st, fillOverride)} ${fm(p.tm)} Tm ${showRaw(src, p)} ET Q`;
   }
-  function wrapRange(src, el, pre, post) { return { s: el.s, e: el.e, text: pre + src.slice(el.s, el.e) + post }; }
+  const elBody = (src, el) => (el.body != null ? el.body : src.slice(el.s, el.e));
+  function wrapRange(src, el, pre, post) { return { s: el.s, e: el.e, text: (el.pre || '') + pre + elBody(src, el) + post + (el.post || '') }; }
 
   const fontCache = new WeakMap();
   async function getStdFont(doc, key) {
@@ -529,7 +538,7 @@ const PE = (function (P) {
     const src = an.src; const el = ed.id != null ? an.elements[ed.id] : null;
     const edits = []; let append = '';
     const note = [];
-    const delEl = (e) => { if (e.kind === 'text') e.pieces.forEach((p) => edits.push({ s: p.op.s, e: p.op.e, text: spacer(p) })); else edits.push({ s: e.s, e: e.e, text: '' }); };
+    const delEl = (e) => { if (e.kind === 'text') e.pieces.forEach((p) => edits.push({ s: p.op.s, e: p.op.e, text: spacer(p) })); else edits.push({ s: e.s, e: e.e, text: (e.pre || '') + (e.post || '') }); };
     switch (ed.type) {
       case 'delete': delEl(el); break;
       case 'transform': {
@@ -541,8 +550,8 @@ const PE = (function (P) {
             const ci = inv(el.ctm); if (!ci) break; const M = mul(mul(el.ctm, ed.T), ci); edits.push(wrapRange(src, el, `q ${fm(M)} cm\n`, '\nQ'));
           } else {
             // the element sits inside a clipping area it would leave: redraw it on top with its clip moved along
-            edits.push({ s: el.s, e: el.e, text: '' });
-            append = wrapTop(el.clips, el.ctm, ed.T, el.gfx + '\n' + src.slice(el.s, el.e));
+            delEl(el);
+            append = wrapTop(el.clips, el.ctm, ed.T, el.gfx + '\n' + elBody(src, el));
           }
         }
         break;
@@ -647,34 +656,66 @@ const PE = (function (P) {
     const bb = B instanceof PDFArray ? B.asArray().map((x) => num(L(x))) : null;
     const fmx = Mx instanceof PDFArray ? Mx.asArray().map((x) => num(L(x))) : I;
     const fres = L(xo.dict.get(N('Resources')));
-    const fedits = [];
-    if (fres instanceof PDFDict) {
-      const renamed = {};
-      const rn = (cat, tok) => {
-        if (!tok || tok.t !== 'name') return;
-        const cd = L(fres.get(N(cat)));
-        if (!(cd instanceof PDFDict)) return;
-        const val = cd.get(N(tok.v)); if (!val) return;
-        const k = cat + '/' + tok.v;
-        if (!renamed[k]) renamed[k] = addRes(doc, page, cat, tok.v.replace(/[^A-Za-z0-9]/g, '').slice(0, 12) + '_', val);
-        fedits.push({ s: tok.s, e: tok.e, text: '/' + escName(renamed[k]) });
-      };
-      for (const o of tokenize(fsrc)) {
-        const a = o.args;
-        if (o.op === 'Tf') rn('Font', a[0]);
-        else if (o.op === 'Do') rn('XObject', a[0]);
-        else if (o.op === 'gs') rn('ExtGState', a[0]);
-        else if ((o.op === 'cs' || o.op === 'CS') && a[0] && !DEVICE_CS[a[0].v]) rn('ColorSpace', a[0]);
-        else if ((o.op === 'scn' || o.op === 'SCN') && a.length && a[a.length - 1].t === 'name') rn('Pattern', a[a.length - 1]);
-        else if (o.op === 'sh') rn('Shading', a[0]);
-        else if ((o.op === 'BDC' || o.op === 'DP') && a[1] && a[1].t === 'name') rn('Properties', a[1]);
-      }
-    }
-    const body = splice(fsrc, fedits);
+    const body = fres instanceof PDFDict ? renameRes(doc, page, fsrc, (cat, name) => { const cd = L(fres.get(N(cat))); return cd instanceof PDFDict ? cd.get(N(name)) : null; }) : fsrc;
     const clip = bb ? `${f(bb[0])} ${f(bb[1])} ${f(bb[2] - bb[0])} ${f(bb[3] - bb[1])} re W n\n` : '';
     edits.push({ s: el.s, e: el.e, text: `q ${fm(fmx)} cm ${clip}${body}\nQ` });
   }
 
-  return { analyze, apply, tokenize, mul, ap, inv, guessFamily, stdName, toStr, toBytes, MARK };
+
+  /* Rewrite resource names used by a content snippet so they resolve on `page`, adding the resources there. */
+  function forEachResName(src, fn) {
+    for (const o of tokenize(src)) {
+      const a = o.args;
+      if (o.op === 'Tf') fn('Font', a[0]);
+      else if (o.op === 'Do') fn('XObject', a[0]);
+      else if (o.op === 'gs') fn('ExtGState', a[0]);
+      else if ((o.op === 'cs' || o.op === 'CS') && a[0] && !DEVICE_CS[a[0].v]) fn('ColorSpace', a[0]);
+      else if ((o.op === 'scn' || o.op === 'SCN') && a.length && a[a.length - 1].t === 'name') fn('Pattern', a[a.length - 1]);
+      else if (o.op === 'sh') fn('Shading', a[0]);
+      else if ((o.op === 'BDC' || o.op === 'DP') && a[1] && a[1].t === 'name') fn('Properties', a[1]);
+    }
+  }
+  function renameRes(doc, page, src, lookup) {
+    const renamed = {}, edits = [];
+    forEachResName(src, (cat, tok) => {
+      if (!tok || tok.t !== 'name') return;
+      const val = lookup(cat, tok.v); if (!val) return;
+      const k = cat + '/' + tok.v;
+      if (!renamed[k]) renamed[k] = addRes(doc, page, cat, tok.v.replace(/[^A-Za-z0-9]/g, '').slice(0, 12) + '_', val);
+      edits.push({ s: tok.s, e: tok.e, text: '/' + escName(renamed[k]) });
+    });
+    return splice(src, edits);
+  }
+
+  /* Copy an element into a self-contained snippet (page-space content + the resources it needs). */
+  function copy(doc, an, id) {
+    const { L } = mk(doc);
+    const el = an.elements[id], src = an.src;
+    let body;
+    if (el.kind === 'text') body = el.pieces.map((p) => `q ${fm(p.ctm)} cm\n${textBody(src, p)}\nQ`).join('\n');
+    else body = `q ${fm(el.ctm)} cm\n${el.gfx}\n${elBody(src, el)}\nQ`;
+    const res = pageRes(doc, doc.getPage(an.pageIndex));
+    const values = {};
+    forEachResName(body, (cat, tok) => {
+      if (!tok || tok.t !== 'name' || !(res instanceof PDFDict)) return;
+      const cd = L(res.get(N(cat))); const v = cd instanceof PDFDict ? cd.get(N(tok.v)) : null;
+      if (v) values[cat + '/' + tok.v] = v;
+    });
+    return { kind: el.kind, body, values, bbox: el.bbox.slice(), text: el.text || '', doc };
+  }
+  function paste(doc, pageIndex, clip, dx, dy) {
+    const page = doc.getPage(pageIndex);
+    const lookup = (cat, name) => {
+      const v = clip.values[cat + '/' + name]; if (!v) return null;
+      if (clip.doc === doc) return v;
+      if (v instanceof PDFRef) { if (!doc.context.lookup(v)) throw new Error('The copied item no longer exists in this version of the file. Copy it again.'); return v; }
+      return v.clone ? v.clone(doc.context) : v;
+    };
+    const body = renameRes(doc, page, clip.body, lookup);
+    const src = getContent(doc, page);
+    commit(doc, page, src, [], `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ`);
+  }
+
+  return { copy, paste, analyze, apply, tokenize, mul, ap, inv, guessFamily, stdName, toStr, toBytes, MARK };
 })(typeof PDFLib !== 'undefined' ? PDFLib : require('pdf-lib'));
 if (typeof module !== 'undefined') module.exports = PE;

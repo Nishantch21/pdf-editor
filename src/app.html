@@ -345,6 +345,52 @@ const tBox = (bb, T) => { const pts = [[bb[0], bb[1]], [bb[2], bb[3]], [bb[0], b
 function transformSel(T) { const P = S.pages[S.sel.p], e = an(P).elements[S.sel.id]; edit(P, { type: 'transform', id: e.id, T }, { kind: e.kind, bbox: tBox(e.bbox, T) }); }
 function deleteSel() { if (!S.sel) return; const P = S.pages[S.sel.p]; edit(P, { type: 'delete', id: S.sel.id }); }
 
+/* ---------- copy / cut / paste / duplicate ---------- */
+function snap() { const P = S.pages[S.sel.p]; return { ...PE.copy(S.lib, an(P), S.sel.id), page: P.i, n: {} }; }
+function copySel() { if (!S.sel) return null; S.clip = snap(); renderProps(); toast(`Copied ${KIND[S.clip.kind].toLowerCase()}. Paste with Ctrl+V on any page.`, 2500); return S.clip; }
+function cutSel() { if (!copySel()) return; deleteSel(); }
+async function pasteClip(c, ti) {
+  if (!c || S.busy) return;
+  ti = ti == null ? S.cur : ti; const P = S.pages[ti]; if (!P) return;
+  c.n[ti] = (c.n[ti] || 0) + 1;
+  const k = ti === c.page ? c.n[ti] : c.n[ti] - 1; const dx = 12 * k, dy = -12 * k;
+  const b = c.bbox, hint = { kind: c.kind, bbox: [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy] };
+  await commit(ti, async () => { PE.paste(S.lib, ti, c, dx, dy); }, hint);
+}
+function duplicateSel() { if (!S.sel) return; const c = snap(); pasteClip(c, c.page); }
+function visibleCenter(P) {
+  const v = $('#viewer'); const r = P.div.getBoundingClientRect(), vr = v.getBoundingClientRect();
+  const cy = Math.min(Math.max((vr.top + vr.height / 2) - r.top, 40), P.vp.height - 40);
+  return toPdf(P, P.vp.width / 2, cy);
+}
+function pasteText(text) {
+  const P = S.pages[S.cur]; if (!P) return; const st = textStyle();
+  const lines = text.replace(/\r/g, '').split('\n').slice(0, 60); const [cx, cy] = visibleCenter(P);
+  const x = cx - Math.min(200, Math.max(...lines.map((l) => l.length)) * st.size * 0.25), y = cy;
+  edit(P, { type: 'addText', x, y, text: lines.join('\n'), size: st.size, font: st.font, color: st.color, bold: st.bold, italic: st.italic }, { kind: 'text', bbox: [x, y - st.size * 0.2, x + st.size * 10, y + st.size * 0.8] });
+}
+const editable = (t) => t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''));
+document.addEventListener('copy', (ev) => {
+  if (editable(ev.target) || !S.sel) return; const c = copySel(); if (!c) return;
+  ev.preventDefault(); try { ev.clipboardData.setData('text/plain', c.text || ''); ev.clipboardData.setData('application/x-pdf-editor', '1'); } catch (e) { }
+});
+document.addEventListener('cut', (ev) => {
+  if (editable(ev.target) || !S.sel) return; const c = copySel(); if (!c) return;
+  ev.preventDefault(); try { ev.clipboardData.setData('text/plain', c.text || ''); ev.clipboardData.setData('application/x-pdf-editor', '1'); } catch (e) { }
+  deleteSel();
+});
+document.addEventListener('paste', (ev) => {
+  if (editable(ev.target) || S.busy) return;
+  const cd = ev.clipboardData; const types = cd ? [...cd.types] : [];
+  const img = cd && [...cd.files].find((f) => f.type === 'image/png' || f.type === 'image/jpeg');
+  const text = cd ? cd.getData('text/plain') : '';
+  ev.preventDefault();
+  if (types.includes('application/x-pdf-editor') && S.clip) return pasteClip(S.clip);
+  if (img) return addImageFile(img);
+  if (text && (!S.clip || text !== S.clip.text)) return pasteText(text);
+  if (S.clip) return pasteClip(S.clip);
+});
+
 /* ---------- pointer interaction ---------- */
 function bindPage(P) {
   let drag = null;
@@ -502,12 +548,13 @@ function renderProps() {
     const cnt = (k) => els.filter((x) => x.kind === k).length;
     h = `<h2>${S.tool === 'select' ? 'Pick anything on the page' : 'Draw on the page'}</h2><p class="sub">${S.tool === 'select' ? 'Click to select. Drag to move. Double-click text to retype it.' : 'Click or drag on the page to place it.'}</p>${note}
       <dl class="kv"><dt>File</dt><dd>${esc(S.name)}</dd><dt>Pages</dt><dd>${S.pages.length}</dd><dt>Page ${S.cur + 1}</dt><dd>${pl(cnt('text'), 'text run')} · ${pl(cnt('image'), 'image')} · ${pl(cnt('shape'), 'shape')}${cnt('form') ? ' · ' + pl(cnt('form'), 'group') : ''}</dd></dl>
+      ${S.clip ? `<div class="acts2" style="margin:0 0 16px"><button class="btn pri" id="pPaste">Paste ${KIND[S.clip.kind].toLowerCase()} on page ${S.cur + 1}</button></div>` : ''}
       ${layerChips()}
       <div class="fld"><span>New text style</span></div>
       <div class="row"><label class="fld"><span>Font</span><select id="dFont">${fontOptions(DEF.text.font)}</select></label><label class="fld" style="max-width:84px"><span>Size</span><input id="dSize" type="number" min="4" max="200" value="${DEF.text.size}"></label><label class="fld" style="max-width:70px"><span>Colour</span><input id="dCol" type="color" value="${DEF.text.color}"></label></div>
       <div class="fld"><span>New shape style</span></div>
       <div class="row"><label class="fld"><span>Fill</span><input id="dFill" type="color" value="${DEF.shape.fill}"></label><label class="fld"><span>Stroke</span><input id="dStroke" type="color" value="${DEF.shape.stroke}"></label><label class="fld"><span>Width</span><input id="dLw" type="number" min="0" max="40" step="0.5" value="${DEF.shape.lw}"></label></div>
-      <div class="how"><b>How this edits</b><ul><li>Changes go into the page's own content, not a layer on top: deleted text is really gone, moved images keep their quality.</li><li>Retyped text keeps its original font when that font has the letters you typed. Embedded fonts often carry only the letters already used, so otherwise a close standard font is used and you'll see a note.</li><li>Text doesn't reflow: each line is edited on its own.</li><li>Groups bundle content; unpack one to edit what's inside.</li></ul></div>`;
+      <div class="how"><b>How this edits</b><ul><li>Changes go into the page's own content, not a layer on top: deleted text is really gone, moved images keep their quality.</li><li>Retyped text keeps its original font when that font has the letters you typed. Embedded fonts often carry only the letters already used, so otherwise a close standard font is used and you'll see a note.</li><li>Text doesn't reflow: each line is edited on its own.</li><li>Ctrl/Cmd + C, X, V copy, cut and paste any element, also onto other pages. Ctrl/Cmd + D duplicates. Pasting an image or text copied from elsewhere adds it to the page.</li><li>Groups bundle content; unpack one to edit what's inside.</li></ul></div>`;
   } else if (e.kind === 'text') {
     const subset = /^[A-Z]{6}\+/.test(e.fi.base);
     h = `<h2>Text</h2><p class="sub">${esc(e.fontBase)} · ${+e.size.toFixed(1)}pt${subset ? ' · embedded subset' : ''}</p>${note}
@@ -515,22 +562,22 @@ function renderProps() {
       <div class="row"><label class="fld"><span>Font</span><select id="pFont">${fontOptions('original', e.fontBase)}</select></label></div>
       <div class="row"><label class="fld" style="max-width:90px"><span>Size (pt)</span><input id="pSize" type="number" min="1" max="400" step="0.5" value="${+e.size.toFixed(1)}"></label><label class="fld" style="max-width:80px"><span>Colour</span><input id="pCol" type="color" value="${e.color}"></label>
       <label class="fld"><span>Style</span><span class="row" style="gap:6px"><button class="btn icon" id="pB" aria-pressed="false" style="font-weight:800">B</button><button class="btn icon" id="pI" aria-pressed="false" style="font-style:italic">I</button></span></label></div>
-      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div>
+      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
       ${layerChips()}<p class="how">Bold and italic switch to a standard font. Drag the text on the page to move it, arrow keys nudge it.</p>`;
   } else if (e.kind === 'image') {
     const w = e.bbox[2] - e.bbox[0], hh = e.bbox[3] - e.bbox[1];
     h = `<h2>Image</h2><p class="sub">${e.inline ? 'Inline image' : 'Image object'}${e.w ? ` · ${e.w}×${e.h}px` : ''}</p>${note}
       <dl class="kv"><dt>Placed size</dt><dd>${w.toFixed(1)} × ${hh.toFixed(1)} pt</dd>${e.w ? `<dt>Resolution</dt><dd>${Math.round(e.w / (w / 72))} dpi</dd>` : ''}</dl>
-      <div class="acts2"><button class="btn pri" id="pRep">Replace image…</button><button class="btn danger" id="pDel">Delete</button></div>
+      <div class="acts2"><button class="btn pri" id="pRep">Replace image…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
       ${layerChips()}<p class="how">Drag to move. Drag a corner to resize (Shift frees the proportions). The replacement fills the same box.</p>`;
   } else if (e.kind === 'shape') {
     h = `<h2>Shape</h2><p class="sub">Vector path · ${e.hasFill && e.hasStroke ? 'filled and outlined' : e.hasFill ? 'filled' : 'outlined'}</p>${note}
       <div class="row">${e.hasFill ? `<label class="fld"><span>Fill</span><input id="pFill" type="color" value="${e.fill}"></label>` : ''}${e.hasStroke ? `<label class="fld"><span>Stroke</span><input id="pStroke" type="color" value="${e.stroke}"></label><label class="fld"><span>Width</span><input id="pLw" type="number" min="0" step="0.25" value="${+e.lw.toFixed(2)}"></label>` : ''}</div>
-      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div>
+      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
       ${layerChips()}<p class="how">Drag to move, drag a corner to resize. Colours here are applied as RGB.</p>`;
   } else {
     h = `<h2>Group</h2><p class="sub">A bundle of content (form object) placed as one piece</p>${note}
-      <div class="acts2"><button class="btn pri" id="pFlat">Unpack to edit inside</button><button class="btn danger" id="pDel">Delete</button></div>
+      <div class="acts2"><button class="btn pri" id="pFlat">Unpack to edit inside</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
       ${layerChips()}<p class="how">Move or resize it as one piece, or unpack it so its text, images and shapes become separately editable on this page.</p>`;
   }
   box.innerHTML = h;
@@ -544,6 +591,8 @@ function renderProps() {
   on('dStroke', 'input', (ev) => (DEF.shape.stroke = ev.target.value));
   on('dLw', 'change', (ev) => (DEF.shape.lw = +ev.target.value));
   on('pDel', 'click', deleteSel);
+  on('pPaste', 'click', () => pasteClip(S.clip));
+  box.querySelectorAll('[data-clip]').forEach((b) => (b.onclick = () => ({ copy: copySel, cut: cutSel, dup: duplicateSel }[b.dataset.clip]())));
   on('pRep', 'click', () => pickImage('replace'));
   on('pFlat', 'click', () => edit(P, { type: 'flatten', id: e.id }));
   ['pB', 'pI'].forEach((id) => on(id, 'click', (ev) => { const b = ev.currentTarget; b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); const fs = box.querySelector('#pFont'); if (fs.value === 'original') fs.value = PE.guessFamily(e.fontBase).family; }));
@@ -579,6 +628,10 @@ $('#fImg').onchange = async (ev) => {
   let bytes = new Uint8Array(await f.arrayBuffer()); let mime = f.type;
   if (mime !== 'image/png' && mime !== 'image/jpeg') { toast('Use a PNG or JPEG image.'); return; }
   if (imgMode === 'replace' && S.sel) { const P = S.pages[S.sel.p], e = an(P).elements[S.sel.id]; return edit(P, { type: 'replaceImage', id: e.id, bytes, mime }, { kind: 'image', bbox: e.bbox }); }
+  addImageFile(f, bytes, mime);
+};
+async function addImageFile(f, bytes, mime) {
+  if (!bytes) { bytes = new Uint8Array(await f.arrayBuffer()); mime = f.type; }
   const P = S.pages[S.cur]; if (!P) return;
   const bmp = await createImageBitmap(f); const pw = P.base.width, ph = P.base.height;
   const view = P.vp; const w = Math.min(pw * 0.5, bmp.width * 0.75), h = w * bmp.height / bmp.width;
@@ -588,7 +641,7 @@ $('#fImg').onchange = async (ev) => {
   const rect = [px - w / 2, py - h / 2, px + w / 2, py + h / 2];
   setTool('select');
   edit(P, { type: 'addImage', bytes, mime, rect }, { kind: 'image', bbox: rect });
-};
+}
 async function openFile(f) {
   if (!f) return;
   if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('That is not a PDF file.'); return; }
@@ -674,6 +727,7 @@ window.addEventListener('keydown', (ev) => {
   const mod = ev.ctrlKey || ev.metaKey;
   if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? history(S.redo, S.undo) : history(S.undo, S.redo); return; }
   if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); history(S.redo, S.undo); return; }
+  if (mod && ev.key.toLowerCase() === 'd') { if (S.sel) { ev.preventDefault(); duplicateSel(); } return; }
   if (mod) return;
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel) { ev.preventDefault(); deleteSel(); return; }
   if (ev.key === 'Escape') { setTool('select'); if (S.sel) select(S.pages[S.sel.p], null); return; }
