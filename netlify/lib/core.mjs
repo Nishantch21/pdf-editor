@@ -1,7 +1,13 @@
 // Shared helpers for the Netlify functions. No dependencies: Supabase and Razorpay are called over their REST APIs.
 import crypto from 'node:crypto';
 
-export const env = (k, d) => process.env[k] ?? d;
+// Public defaults for this site's Supabase project (safe to publish: the anon key only allows what row-level security permits).
+// Netlify environment variables override them.
+const PUBLIC_DEFAULTS = {
+  SUPABASE_URL: 'https://vxsrtdwohbvzpijduvqv.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4c3J0ZHdvaGJ2enBpamR1dnF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNjk2NTksImV4cCI6MjExMTk0NTY1OX0.ICK3kCDmnplfA9ZdnEaEfD-FieU2I8kpL4Ah22yP1PI',
+};
+export const env = (k, d) => process.env[k] || PUBLIC_DEFAULTS[k] || d;
 export const PRICE = () => parseInt(env('PASS_PRICE_PAISE', '3000'), 10); // ₹30
 export const DAYS = () => parseInt(env('PASS_DAYS', '15'), 10);
 
