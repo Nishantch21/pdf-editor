@@ -84,6 +84,18 @@ main{display:grid;grid-template-columns:156px minmax(0,1fr) 320px;min-height:0;p
 .res mark{background:#ffe14d;color:#000}
 .fbox{background:color-mix(in srgb,var(--accent) 10%,transparent);outline:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
 .fed{position:absolute;z-index:6;border:2px solid var(--accent);background:#fff;color:#000;font:inherit;padding:0 var(--space-1);border-radius:2px;box-sizing:border-box}
+.layers{border:1px solid var(--border);border-radius:var(--radius-md);max-height:260px;overflow:auto;margin:0 0 var(--space-2)}
+.layers button{display:flex;align-items:center;gap:var(--space-2);width:100%;height:var(--control-sm);padding:0 var(--space-3);border:0;border-bottom:1px solid var(--border);background:none;cursor:pointer;font:400 13px/20px var(--font-sans);color:var(--text);text-align:left}
+.layers button:last-of-type{border-bottom:0}.layers button:hover{background:var(--surface-sunken)}.layers button:disabled{opacity:.5;cursor:not-allowed}
+.layers span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layers em{font:500 12px/16px var(--font-sans);font-style:normal;color:var(--text-subtle)}
+.layers i{width:8px;height:8px;border-radius:var(--radius-full);flex:none;background:var(--accent)}
+.layers i.t-image{background:#0a8a5a}.layers i.t-shape{background:#c2410c}.layers i.t-form{background:#9333ea}.layers i.t-note{background:#e0a800}.layers i.t-field{background:#0891b2}
+.ruler{position:absolute;pointer-events:none;color:var(--text-subtle)}
+.ruler svg{display:block;overflow:visible}.ruler line{stroke:currentColor;stroke-width:1}.ruler text{fill:currentColor;font:500 9px/1 var(--font-sans)}
+.rt{left:0;top:-18px;height:16px;border-bottom:1px solid var(--border)}.rl{top:0;left:-18px;width:16px;border-right:1px solid var(--border)}
+body.rulers .pnum{display:none}body.rulers #stack{padding-left:var(--space-8);padding-top:var(--space-8)}
+.guide{position:absolute;pointer-events:none;background:#e0338a;z-index:4}.guide.gv{top:0;bottom:0;width:1px}.guide.gh{left:0;right:0;height:1px}
+.grab{display:none}
 .marq{position:absolute;border:1px dashed var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);pointer-events:none}
 .selall{outline:1px dashed var(--accent);outline-offset:0}
 .ghost{position:absolute;pointer-events:none;opacity:.85}
@@ -171,6 +183,8 @@ body.nodoc main{grid-template-columns:minmax(0,1fr)!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:1100px){main{grid-template-columns:156px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#props{grid-column:1/-1;border-left:0;border-top:1px solid var(--border);max-height:38vh;padding-bottom:calc(var(--space-4) + env(safe-area-inset-bottom,0px))}}
 @media (max-width:820px){main{grid-template-columns:minmax(0,1fr)}#pages{position:absolute;z-index:30;top:0;bottom:0;left:0;width:172px;box-shadow:var(--shadow-md);display:none}#pages.open{display:block}.pagesbtn{display:inline-flex}.fname{display:none}.bar .grow{display:none}.brand{display:none}
+  .grab{display:flex;justify-content:center;align-items:center;width:100%;height:var(--space-6);margin:calc(-1 * var(--space-3)) 0 var(--space-2);border:0;background:none;cursor:pointer;position:sticky;top:calc(-1 * var(--space-5));z-index:2;background:var(--surface)}.grab i{width:36px;height:4px;border-radius:var(--radius-full);background:var(--border-strong)}
+  body.propsmin #props{max-height:88px;overflow:hidden}
   .btn{height:var(--control-md)}.btn.icon{width:var(--control-md)}.split .btn+.btn{width:var(--control-md)}.pop button{height:var(--control-md)}}
 </style>
 </head><body>
@@ -1085,7 +1099,7 @@ const PE = (function (P) {
     });
     return { kind: el.kind, body, values, bbox: el.bbox.slice(), text: el.text || '', doc };
   }
-  function paste(doc, pageIndex, clip, dx, dy) {
+  function paste(doc, pageIndex, clip, dx, dy, back) {
     const page = doc.getPage(pageIndex);
     const lookup = (cat, name) => {
       const v = clip.values[cat + '/' + name]; if (!v) return null;
@@ -1095,6 +1109,7 @@ const PE = (function (P) {
     };
     const body = renameRes(doc, page, clip.body, lookup);
     const src = getContent(doc, page);
+    if (back) { setContent(doc, page, `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ\n` + src); return; }
     commit(doc, page, src, [], `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ`);
   }
 
@@ -1109,7 +1124,7 @@ const $ = (s) => document.querySelector(s);
 const WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { bytes: null, lib: null, js: null, name: 'document.pdf', zoom: 1, fit: true, pages: [], sel: null, tool: 'select', cur: 0,
-  layers: { text: true, image: true, shape: true, form: true, note: true, field: true }, outline: false, undo: [], redo: [], fonts: [], fontCache: new WeakMap(), busy: false, note: '' };
+  layers: { text: true, image: true, shape: true, form: true, note: true, field: true }, outline: false, undo: [], redo: [], fonts: [], fontCache: new WeakMap(), busy: false, note: '', rulers: (() => { try { return !!localStorage.getItem('pe.rulers'); } catch (e) { return false; } })(), snap: (() => { try { return localStorage.getItem('pe.snap') !== 'off'; } catch (e) { return true; } })() };
 let dl = null;
 
 function toast(msg, ms = 4200) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), ms); }
@@ -1158,7 +1173,7 @@ async function buildPages() {
   buildThumbs();
   renderProps();
 }
-function sizePage(P) { P.vp = P.base.clone({ scale: S.zoom }); P.div.style.width = P.vp.width + 'px'; P.div.style.height = P.vp.height + 'px'; }
+function sizePage(P) { P.vp = P.base.clone({ scale: S.zoom }); P.div.style.width = P.vp.width + 'px'; P.div.style.height = P.vp.height + 'px'; drawRulers(P); }
 async function renderPage(i, force) {
   const P = S.pages[i]; if (!P || (P.rendered && !force)) return;
   P.rendered = true;
@@ -1462,7 +1477,7 @@ function dragMove(P, d, ev) {
   if (d.mode === 'ink') { const l = d.pts[d.pts.length - 1]; if (Math.hypot(x - l[0], y - l[1]) >= 1.5) { d.pts.push([x, y]); d.svg.firstChild.setAttribute('points', d.pts.map((q) => q.join(',')).join(' ')); } return; }
   if (d.mode === 'draw') { place(d.d, [Math.min(d.x0, x), Math.min(d.y0, y), Math.max(d.x0, x), Math.max(d.y0, y)]); if (S.tool === 'line') { d.d.style.border = '0'; d.d.style.background = 'none'; d.d.innerHTML = `<svg style="position:absolute;inset:0;overflow:visible" width="100%" height="100%"><line x1="${d.x0 < x ? 0 : '100%'}" y1="${d.y0 < y ? 0 : '100%'}" x2="${d.x0 < x ? '100%' : 0}" y2="${d.y0 < y ? '100%' : 0}" style="stroke:var(--accent)" stroke-width="2"/></svg>`; } return; }
   if (d.mode === 'move') {
-    const dx = x - d.x0, dy = y - d.y0;
+    let dx = x - d.x0, dy = y - d.y0;
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     if (!d.moved) {
       d.moved = true; const r = d.r0, dpr = P.canvas.width / P.vp.width;
@@ -1472,8 +1487,10 @@ function dragMove(P, d, ev) {
       const c = document.createElement('div'); c.className = 'cover'; place(c, r);
       P.div.append(c, g); d.g = g; d.c = c;
     }
+    let gx = null, gy = null;
+    if (S.snap && !ev.altKey) { const sn = snapMove(P, d, dx, dy); dx = sn.dx; dy = sn.dy; gx = sn.gx; gy = sn.gy; d.x = d.x0 + dx; d.y = d.y0 + dy; }
     d.g.style.left = d.r0[0] + dx + 'px'; d.g.style.top = d.r0[1] + dy + 'px';
-    if (d.multi) S.sel.dv = [dx, dy]; else S.sel.r = [d.r0[0] + dx, d.r0[1] + dy, d.r0[2] + dx, d.r0[3] + dy]; drawOverlay(P);
+    if (d.multi) S.sel.dv = [dx, dy]; else S.sel.r = [d.r0[0] + dx, d.r0[1] + dy, d.r0[2] + dx, d.r0[3] + dy]; drawOverlay(P); drawGuides(P, gx, gy);
   }
   if (d.mode === 'resize') {
     let [x0, y0, x1, y1] = d.r0; const k = d.h;
@@ -1593,7 +1610,7 @@ function renderProps() {
       <div class="fld"><span>Align</span></div><div class="acts2 ic">${[['l', 'Left', 'M4 4v16M8 7h10v4H8zM8 14h6v4H8z'], ['c', 'Centre', 'M12 3v18M6 7h12v4H6zM8 14h8v4H8z'], ['r', 'Right', 'M20 4v16M6 7h10v4H6zM10 14h6v4h-6z'], ['t', 'Top', 'M4 4h16M7 8h4v10H7zM14 8h4v6h-4z'], ['m', 'Middle', 'M3 12h18M7 6h4v12H7zM14 8h4v8h-4z'], ['b', 'Bottom', 'M4 20h16M7 6h4v10H7zM14 10h4v6h-4z']].map(([k, t, d]) => `<button class="btn icon" data-align="${k}" title="Align ${t.toLowerCase()}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join('')}</div>
       <div class="fld"><span>Distribute evenly</span></div><div class="acts2"><button class="btn" data-dist="h"${n < 3 ? ' disabled' : ''}>Horizontally</button><button class="btn" data-dist="v"${n < 3 ? ' disabled' : ''}>Vertically</button></div>
       ${S.sel.ids.every((id) => an(P).elements[id].kind === 'text') ? '<div class="acts2" style="margin-top:14px"><button class="btn pri" id="mPara">Edit lines as one paragraph…</button></div>' : ''}<div class="acts2" style="margin-top:14px"><button class="btn${S.sel.ids.every((id) => an(P).elements[id].kind === 'text') ? '' : ' pri'}" id="mGroup">Group</button><button class="btn" id="mLock">Lock</button><button class="btn danger" id="pDel">Delete</button></div>
-      <div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div>
+      <div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button></div><div class="acts2"><button class="btn" id="zF">Bring to front</button><button class="btn" id="zB">Send to back</button></div>
       <p class="how">Group bundles them into one PDF group (a form object) that moves as one piece. Lock keeps items from being selected or moved while you work.</p>`;
   } else if (!e) {
     const p = S.pages[S.cur]; const els = p ? an(p).elements : [];
@@ -1602,7 +1619,7 @@ function renderProps() {
       <dl class="kv"><dt>File</dt><dd>${esc(S.name)}</dd><dt>Pages</dt><dd>${S.pages.length}</dd><dt>Page ${S.cur + 1}</dt><dd>${pl(cnt('text'), 'text run')} · ${pl(cnt('image'), 'image')} · ${pl(cnt('shape'), 'shape')}${cnt('form') ? ' · ' + pl(cnt('form'), 'group') : ''}</dd></dl>
       ${els.some((x) => x.locked) ? `<div class="acts2" style="margin:0 0 16px"><button class="btn" id="mUnlock">Unlock ${pl(els.filter((x) => x.locked).length, 'locked item')} on this page</button></div>` : ''}
       ${S.clip ? `<div class="acts2" style="margin:0 0 16px"><button class="btn pri" id="pPaste">Paste ${S.clip.count > 1 ? S.clip.count + ' items' : KIND[S.clip.kind].toLowerCase()} on page ${S.cur + 1}</button></div>` : ''}
-      ${layerChips()}
+      ${layerChips()}${p ? layersList(p) : ''}
       <div class="fld"><span>New text style</span></div>
       <div class="row"><label class="fld"><span>Font</span><select id="dFont">${fontOptions(DEF.text.font)}</select></label><label class="fld" style="max-width:84px"><span>Size</span><input id="dSize" type="number" min="4" max="200" value="${DEF.text.size}"></label><label class="fld" style="max-width:70px"><span>Colour</span><input id="dCol" type="color" value="${DEF.text.color}"></label></div>
       <div class="fld"><span>Pen and highlighter</span></div>
@@ -1624,25 +1641,27 @@ function renderProps() {
       <div class="row"><label class="fld"><span>Font</span><select id="pFont">${fontOptions('original', e.fontBase)}</select></label></div>
       <div class="row"><label class="fld" style="max-width:90px"><span>Size (pt)</span><input id="pSize" type="number" min="1" max="400" step="0.5" value="${+e.size.toFixed(1)}"></label><label class="fld" style="max-width:80px"><span>Colour</span><input id="pCol" type="color" value="${e.color}"></label>
       <label class="fld"><span>Style</span><span class="row" style="gap:6px"><button class="btn icon" id="pB" aria-pressed="false" style="font-weight:800">B</button><button class="btn icon" id="pI" aria-pressed="false" style="font-style:italic">I</button></span></label></div>
-      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn" id="mPara">Edit as paragraph…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
+      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn" id="mPara">Edit as paragraph…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div><div class="acts2"><button class="btn" id="zF">Bring to front</button><button class="btn" id="zB">Send to back</button></div>
       ${layerChips()}<p class="how">“Edit as paragraph” rewraps the text inside a box width, so longer text flows onto new lines. Bold and italic switch to a standard font. Drag the text on the page to move it, arrow keys nudge it.</p>`;
   } else if (e.kind === 'image') {
     const w = e.bbox[2] - e.bbox[0], hh = e.bbox[3] - e.bbox[1];
     h = `<h2>Image</h2><p class="sub">${e.inline ? 'Inline image' : 'Image object'}${e.w ? ` · ${e.w}×${e.h}px` : ''}</p>${note}
       <dl class="kv"><dt>Placed size</dt><dd>${w.toFixed(1)} × ${hh.toFixed(1)} pt</dd>${e.w ? `<dt>Resolution</dt><dd>${Math.round(e.w / (w / 72))} dpi</dd>` : ''}</dl>
-      <div class="acts2"><button class="btn pri" id="pRep">Replace image…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
+      <div class="acts2"><button class="btn pri" id="pRep">Replace image…</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div><div class="acts2"><button class="btn" id="zF">Bring to front</button><button class="btn" id="zB">Send to back</button></div>
       ${layerChips()}<p class="how">Drag to move. Drag a corner to resize (Shift frees the proportions). The replacement fills the same box.</p>`;
   } else if (e.kind === 'shape') {
     h = `<h2>Shape</h2><p class="sub">Vector path · ${e.hasFill && e.hasStroke ? 'filled and outlined' : e.hasFill ? 'filled' : 'outlined'}</p>${note}
       <div class="row">${e.hasFill ? `<label class="fld"><span>Fill</span><input id="pFill" type="color" value="${e.fill}"></label>` : ''}${e.hasStroke ? `<label class="fld"><span>Stroke</span><input id="pStroke" type="color" value="${e.stroke}"></label><label class="fld"><span>Width</span><input id="pLw" type="number" min="0" step="0.25" value="${+e.lw.toFixed(2)}"></label>` : ''}</div>
-      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
+      <div class="acts2"><button class="btn pri" id="pApply">Apply</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div><div class="acts2"><button class="btn" id="zF">Bring to front</button><button class="btn" id="zB">Send to back</button></div>
       ${layerChips()}<p class="how">Drag to move, drag a corner to resize. Colours here are applied as RGB.</p>`;
   } else {
     h = `<h2>Group</h2><p class="sub">A bundle of content (form object) placed as one piece</p>${note}
-      <div class="acts2"><button class="btn pri" id="pFlat">Ungroup to edit inside</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div>
+      <div class="acts2"><button class="btn pri" id="pFlat">Ungroup to edit inside</button><button class="btn danger" id="pDel">Delete</button></div><div class="acts2"><button class="btn" data-clip="copy">Copy</button><button class="btn" data-clip="cut">Cut</button><button class="btn" data-clip="dup">Duplicate</button><button class="btn" id="mLock">Lock</button></div><div class="acts2"><button class="btn" id="zF">Bring to front</button><button class="btn" id="zB">Send to back</button></div>
       ${layerChips()}<p class="how">Move or resize it as one piece, or unpack it so its text, images and shapes become separately editable on this page.</p>`;
   }
-  box.innerHTML = h;
+  box.innerHTML = `<button class="grab" id="pGrab" aria-label="Show or hide the panel"><i></i></button>` + h;
+  if (S.sel) document.body.classList.remove('propsmin');
+  { const gb = box.querySelector('#pGrab'); gb.onclick = () => document.body.classList.toggle('propsmin'); }
   box.querySelectorAll('[data-layer]').forEach((b) => (b.onclick = () => { S.layers[b.dataset.layer] = !S.layers[b.dataset.layer]; renderProps(); redrawAll(); }));
   const ob = box.querySelector('[data-outline]'); if (ob) ob.onclick = () => { S.outline = !S.outline; renderProps(); redrawAll(); };
   const on = (id, ev, fn) => { const el = box.querySelector('#' + id); if (el) el.addEventListener(ev, fn); };
@@ -1665,6 +1684,8 @@ function renderProps() {
   on('dHl', 'input', (ev) => (DEF.hl.color = ev.target.value));
   on('nSave', 'click', () => edit(P, { type: 'note', id: e.id, text: box.querySelector('#nText').value, color: box.querySelector('#nCol').value }, { kind: 'note', bbox: e.bbox }));
   on('pPaste', 'click', () => pasteClip(S.clip));
+  on('zF', 'click', () => zOrder(false)); on('zB', 'click', () => zOrder(true));
+  if (!S.sel && S.pages[S.cur]) bindLayers(box, S.pages[S.cur]);
   if (e && e.kind === 'field') bindFieldProps(box, P, e);
   box.querySelectorAll('[data-clip]').forEach((b) => (b.onclick = () => ({ copy: copySel, cut: cutSel, dup: duplicateSel }[b.dataset.clip]())));
   on('pRep', 'click', () => pickImage('replace'));
@@ -2103,7 +2124,7 @@ function pagesMenuItems() {
   ];
 }
 function toolsMenuItems() {
-  return [{ label: 'Find and replace…', hint: 'Ctrl+F', act: findDialog }, { label: 'Recognise text (OCR)…', act: ocrDialog }, '-', { label: 'Watermark…', act: watermarkDialog }, { label: 'Page numbers…', act: pageNumbersDialog }, { label: 'Compress…', act: compressDialog }, '-', { label: 'Form fields list…', act: fieldsDialog }, { label: 'Flatten form fields', act: flattenForm }];
+  return [{ label: 'Find and replace…', hint: 'Ctrl+F', act: findDialog }, { label: 'Recognise text (OCR)…', act: ocrDialog }, '-', { label: 'Watermark…', act: watermarkDialog }, { label: 'Page numbers…', act: pageNumbersDialog }, { label: 'Compress…', act: compressDialog }, '-', { label: 'Form fields list…', act: fieldsDialog }, { label: 'Flatten form fields', act: flattenForm }, '-', { label: 'Rulers', hint: S.rulers ? 'On' : 'Off', act: () => setRulers(!S.rulers) }, { label: 'Snap to edges and items', hint: S.snap ? 'On' : 'Off', act: () => setSnap(!S.snap) }];
 }
 function saveMenuItems() {
   return [{ label: 'Download PDF', act: () => $('#bSave').click() }, { label: 'Download with a password…', act: passwordDialog }, { label: 'Extract pages…', act: extractDialog }, '-', { label: 'Export pages as images…', act: imagesDialog }, { label: 'Export to Word…', act: wordDialog }];
@@ -2515,6 +2536,73 @@ async function runOcr(idx, lang, skip) {
     });
   } catch (e) { console.error(e); busy(false); toast(e.message || String(e), 7000); }
   finally { if (worker) worker.terminate().catch(() => { }); setLabel('Saving…'); }
+}
+
+/* ---------- workspace: z-order, layers list, rulers, snapping ---------- */
+async function zOrder(back) {
+  if (!S.sel) return; const P = S.pages[S.sel.p]; const ids = S.sel.ids.slice(); const els = ids.map((id) => an(P).elements[id]);
+  if (els.some(ANN)) { toast('Notes and form fields always sit on top of the page content.'); return; }
+  const hints = els.map((e) => ({ kind: e.kind, bbox: e.bbox.slice() }));
+  await commit(P.i, async () => {
+    const clip = PE.mergeClips(ids.map((id) => PE.copy(S.lib, an(P), id)));
+    const notes = await PE.applyMany(S.lib, an(P), ids.map((id) => ({ type: 'delete', id })), { customFonts: {} });
+    PE.paste(S.lib, P.i, clip, 0, 0, back);
+    return notes;
+  }, hints.length > 1 ? { many: hints } : hints[0]);
+  toast(back ? 'Sent to back.' : 'Brought to front.', 1800);
+}
+const LAYER_LBL = (e) => e.kind === 'text' ? (e.text || '').replace(/\s+/g, ' ').slice(0, 40) || 'Text' : e.kind === 'image' ? `Image${e.w ? ` ${e.w}×${e.h}` : ''}` : e.kind === 'field' ? `${FTYPE[e.ftype]}: ${e.name}` : e.kind === 'note' ? 'Note' + (e.text ? ': ' + e.text.slice(0, 30) : '') : KIND[e.kind];
+function layersList(P) {
+  const els = an(P).elements.filter((e) => S.layers[e.kind]);
+  if (!els.length) return '';
+  const top = [...els].reverse(); const max = 60;
+  return `<div class="fld"><span>Layers on page ${P.i + 1}</span></div><div class="layers" role="list">${top.slice(0, max).map((e) => `<button type="button" role="listitem" data-lay="${e.id}"${e.locked ? ' disabled title="Locked"' : ''}><i class="t-${e.kind}"></i><span>${esc(LAYER_LBL(e))}</span>${e.locked ? '<em>Locked</em>' : ''}</button>`).join('')}${top.length > max ? `<p class="sub" style="margin:var(--space-2) var(--space-3)">and ${top.length - max} more</p>` : ''}</div><p class="sub">Top of the list is in front. Select an item, then use “Bring to front” or “Send to back”.</p>`;
+}
+function bindLayers(box, P) {
+  box.querySelectorAll('[data-lay]').forEach((b) => {
+    const e = an(P).elements[+b.dataset.lay];
+    b.onclick = () => { P.div.scrollIntoView({ block: 'nearest' }); select(P, e); };
+    b.onpointerenter = () => drawOverlay(P, e); b.onpointerleave = () => drawOverlay(P);
+  });
+}
+function drawRulers(P) {
+  P.div.querySelectorAll('.ruler').forEach((r) => r.remove());
+  if (!S.rulers) return;
+  const W = P.vp.width, H = P.vp.height, mm = (72 / 25.4) * S.zoom;
+  const step = mm >= 4 ? 1 : mm >= 1.6 ? 2 : 5, lab = mm * 10 >= 28 ? 10 : mm * 10 >= 12 ? 20 : 50;
+  const ticks = (len, horiz) => {
+    let s = ''; for (let k = 0; k * mm <= len + 0.1; k += step) {
+      const p = (k * mm).toFixed(1), t = k % lab === 0 ? 10 : k % 5 === 0 ? 6 : 3;
+      s += horiz ? `<line x1="${p}" y1="16" x2="${p}" y2="${16 - t}"/>` : `<line x1="16" y1="${p}" x2="${16 - t}" y2="${p}"/>`;
+      if (k % lab === 0 && k) s += horiz ? `<text x="${+p + 2}" y="8">${k / 10}</text>` : `<text x="2" y="${+p - 2}" transform="rotate(-90 2 ${+p - 2})">${k / 10}</text>`;
+    } return s;
+  };
+  const top = document.createElement('div'); top.className = 'ruler rt'; top.style.width = W + 'px';
+  top.innerHTML = `<svg width="${W}" height="16">${ticks(W, true)}</svg>`;
+  const left = document.createElement('div'); left.className = 'ruler rl'; left.style.height = H + 'px';
+  left.innerHTML = `<svg width="16" height="${H}">${ticks(H, false)}</svg>`;
+  P.div.append(top, left);
+}
+function setRulers(on) { S.rulers = on; document.body.classList.toggle('rulers', on); S.pages.forEach(drawRulers); try { localStorage.setItem('pe.rulers', on ? '1' : ''); } catch (e) { } }
+function setSnap(on) { S.snap = on; try { localStorage.setItem('pe.snap', on ? '' : 'off'); } catch (e) { } toast(on ? 'Snapping on: items line up with page edges and other items. Hold Alt to move freely.' : 'Snapping off.', 2500); }
+function snapTargets(P) {
+  const xs = [0, P.vp.width / 2, P.vp.width], ys = [0, P.vp.height / 2, P.vp.height];
+  const sel = new Set(S.sel ? S.sel.ids : []);
+  for (const e of an(P).elements) { if (sel.has(e.id) || !S.layers[e.kind] || e.kind === 'note') continue; const r = viewRect(P, e.quad); if (r[2] - r[0] > P.vp.width * 0.98 && r[3] - r[1] > P.vp.height * 0.98) continue; xs.push(r[0], (r[0] + r[2]) / 2, r[2]); ys.push(r[1], (r[1] + r[3]) / 2, r[3]); }
+  return { xs, ys };
+}
+function snapMove(P, d, dx, dy) {
+  if (!d.tg) d.tg = snapTargets(P);
+  const r = d.r0, tol = 6; let gx = null, gy = null, bx = tol + 1, by = tol + 1;
+  for (const m of [r[0], (r[0] + r[2]) / 2, r[2]]) for (const c of d.tg.xs) { const dd = c - (m + dx); if (Math.abs(dd) < Math.abs(bx)) { bx = dd; gx = c; } }
+  for (const m of [r[1], (r[1] + r[3]) / 2, r[3]]) for (const c of d.tg.ys) { const dd = c - (m + dy); if (Math.abs(dd) < Math.abs(by)) { by = dd; gy = c; } }
+  if (Math.abs(bx) <= tol) dx += bx; else gx = null;
+  if (Math.abs(by) <= tol) dy += by; else gy = null;
+  return { dx, dy, gx, gy };
+}
+function drawGuides(P, gx, gy) {
+  if (gx != null) { const g = document.createElement('div'); g.className = 'guide gv'; g.style.left = gx + 'px'; P.ov.appendChild(g); }
+  if (gy != null) { const g = document.createElement('div'); g.className = 'guide gh'; g.style.top = gy + 'px'; P.ov.appendChild(g); }
 }
 
 /* ---------- form fields ---------- */

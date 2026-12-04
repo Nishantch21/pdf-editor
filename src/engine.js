@@ -846,7 +846,7 @@ const PE = (function (P) {
     });
     return { kind: el.kind, body, values, bbox: el.bbox.slice(), text: el.text || '', doc };
   }
-  function paste(doc, pageIndex, clip, dx, dy) {
+  function paste(doc, pageIndex, clip, dx, dy, back) {
     const page = doc.getPage(pageIndex);
     const lookup = (cat, name) => {
       const v = clip.values[cat + '/' + name]; if (!v) return null;
@@ -856,6 +856,7 @@ const PE = (function (P) {
     };
     const body = renameRes(doc, page, clip.body, lookup);
     const src = getContent(doc, page);
+    if (back) { setContent(doc, page, `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ\n` + src); return; }
     commit(doc, page, src, [], `q 1 0 0 1 ${f(dx)} ${f(dy)} cm\n${body}\nQ`);
   }
 
